@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace CacheCleaner;
 
 internal sealed class DiskUsageDialog : Form
@@ -26,8 +28,8 @@ internal sealed class DiskUsageDialog : Form
     internal DiskUsageDialog(IReadOnlyList<CacheItem> knownItems)
     {
         known = knownItems;
-        Text = "全盘占用扫描";
-        Size = new Size(1100, 720);
+        Text = "全盘占用扫描（多线程并行加速）";
+        Size = new Size(1120, 720);
         MinimumSize = new Size(850, 500);
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("微软雅黑", 9F);
@@ -36,14 +38,43 @@ internal sealed class DiskUsageDialog : Form
         var hint = new Label
         {
             Dock = DockStyle.Top, Height = 48,
-            Text = "统计所有可访问目录，不限制大小或层数；双击目录查看下一层。用途待确认的占用需进一步核实。\n显示文件逻辑大小，硬链接可能重复计量；目录链接和云占位文件跳过，扫描全程只读。"
+            Text = "多线程并行统计所有可访问目录，不限制大小或层数；双击目录查看下一层，右键可定位资源管理器或复制路径。\n显示文件逻辑大小，硬链接可能重复计量；目录链接和云占位文件跳过，扫描全程只读。"
         };
         grid.Columns.Add("Path", "目录 / 文件");
+        grid.Columns.Add("SizeText", "占用大小");
         grid.Columns.Add("Bytes", "逻辑大小（字节）");
         grid.Columns["Bytes"]!.DefaultCellStyle.Format = "N0";
+        grid.Columns["Bytes"]!.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+        grid.Columns["SizeText"]!.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
         grid.Columns.Add("Status", "统计状态");
         grid.Columns.Add("Coverage", "现有规则覆盖");
         grid.Columns["Path"]!.FillWeight = 240;
+        grid.Columns["SizeText"]!.FillWeight = 75;
+        grid.Columns["Bytes"]!.FillWeight = 100;
+
+        var ctxMenu = new ContextMenuStrip();
+        ctxMenu.Items.Add("在资源管理器中打开", null, (_, _) =>
+        {
+            if (grid.CurrentRow?.Tag is DiskUsageEntry entry)
+            {
+                try
+                {
+                    if (entry.IsFile && File.Exists(entry.Path))
+                        Process.Start("explorer.exe", $"/select,\"{entry.Path}\"");
+                    else if (Directory.Exists(entry.Path))
+                        Process.Start("explorer.exe", entry.Path);
+                }
+                catch { }
+            }
+        });
+        ctxMenu.Items.Add("复制路径", null, (_, _) =>
+        {
+            if (grid.CurrentRow?.Tag is DiskUsageEntry entry)
+                try { Clipboard.SetText(entry.Path); } catch { }
+        });
+        grid.ContextMenuStrip = ctxMenu;
+        Disposed += (_, _) => ctxMenu.Dispose();
+
         Controls.Add(grid);
         Controls.Add(location);
         Controls.Add(hint);
@@ -80,7 +111,8 @@ internal sealed class DiskUsageDialog : Form
         cts = new CancellationTokenSource();
         start.Enabled = choose.Enabled = root.Enabled = filesView.Enabled = up.Enabled = grid.Enabled = false;
         cancel.Enabled = true;
-        status.Text = "正在扫描，首次全盘统计可能需要数分钟……";
+        status.Text = "正在多线程并行扫描……";
+        var sw = Stopwatch.StartNew();
         try
         {
             string selected = root.Text;
@@ -89,7 +121,7 @@ internal sealed class DiskUsageDialog : Form
             current = result.Root;
             parents.Clear();
             ShowEntries();
-            status.Text = $"完成：{result.Directories:N0} 个目录 / {result.Files:N0} 个文件；逻辑大小 {CacheScanner.FormatSize(result.Root.Bytes)}；无法读取 {result.Root.Unreadable:N0} 项，跳过链接/占位项 {result.Root.LinksSkipped:N0} 项。";
+            status.Text = $"完成（{sw.Elapsed.TotalSeconds:F1}s）：{result.Directories:N0} 个目录 / {result.Files:N0} 个文件；逻辑大小 {CacheScanner.FormatSize(result.Root.Bytes)}；无法读取 {result.Root.Unreadable:N0} 项，跳过链接/占位项 {result.Root.LinksSkipped:N0} 项。";
         }
         catch (OperationCanceledException) { status.Text = "已取消；如有上次扫描结果，继续保留显示。"; }
         catch (Exception ex) { status.Text = $"扫描失败：{ex.Message}"; }
@@ -115,12 +147,12 @@ internal sealed class DiskUsageDialog : Form
             var rule = known.FirstOrDefault(k => k.Exists && System.IO.Path.IsPathFullyQualified(k.Path) && PathProtection.IsWithin(entry.Path, k.Path));
             string coverage = known.Count == 0 ? "请先运行缓存扫描以比对规则" : rule != null ? $"已识别：{rule.Name}"
                 : known.Any(k => k.Exists && System.IO.Path.IsPathFullyQualified(k.Path) && PathProtection.IsWithin(k.Path, entry.Path)) ? "部分子目录有规则" : "用途待确认";
-            int row = grid.Rows.Add(entry.Path, entry.Bytes,
+            int row = grid.Rows.Add(entry.Path, CacheScanner.FormatSize(entry.Bytes), entry.Bytes,
                 $"无法读取 {entry.Unreadable} / 跳过链接 {entry.LinksSkipped}", coverage);
             grid.Rows[row].Tag = entry;
         }
         if (!filesView.Checked && current.DirectFileBytes > 0)
-            grid.Rows.Add("本目录直接存放的文件（合计；大文件可切换排行查看）", current.DirectFileBytes, "已统计", "需按文件核实用途");
+            grid.Rows.Add("本目录直接存放的文件（合计；大文件可切换排行查看）", CacheScanner.FormatSize(current.DirectFileBytes), current.DirectFileBytes, "已统计", "需按文件核实用途");
         up.Enabled = parents.Count > 0 && !filesView.Checked;
     }
 }

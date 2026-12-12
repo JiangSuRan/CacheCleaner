@@ -133,6 +133,7 @@ class Regression
             TestProjectMarkers(fixtures);
             TestCoverage(fixtures);
             TestRules();
+            TestV6Features(fixtures);
             Console.WriteLine("REGRESSION_OK"); return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -162,8 +163,101 @@ class Regression
             if (kind != "special") Assert(!string.IsNullOrWhiteSpace(path), $"非 special 规则有路径：{name}");
             Assert(clean is "directory" or "files" or "reportOnly" or "command", $"清理方式合法：{name}");
         }
-        Assert(count >= 75, $"规则库规模 {count} 条 ≥ 75（v5.3 扩充后基线）");
+        Assert(count >= 100, $"规则库规模 {count} 条 ≥ 100（v6.0 扩充后基线）");
         Console.WriteLine($"PASS 规则库 {count} 条全部合法");
+    }
+
+    static void TestV6Features(string fixtures)
+    {
+        // 1. PathSafety 边界测试
+        Assert(!(bool)Invoke("PathSafety", "IsSafeToClean", @"C:\Windows\System32\drivers", false), "PathSafety 拦截 System32");
+        Assert(!(bool)Invoke("PathSafety", "IsSafeToClean", @"C:\Program Files\Git", false), "PathSafety 拦截 Program Files");
+        Assert(!(bool)Invoke("PathSafety", "IsSafeToClean", @"C:\", false), "PathSafety 拦截盘根");
+        Assert(!(bool)Invoke("PathSafety", "IsSafeToClean", @"D:\conda", true), "PathSafety 拦截过浅的跨盘目录");
+        Assert((bool)Invoke("PathSafety", "IsSafeToClean", @"D:\conda\pkgs", true), "PathSafety 放行深度 ≥3 的跨盘 Conda 目录");
+        Assert(!(bool)Invoke("PathSafety", "IsSafeToClean", @"D:\conda\pkgs", false), "PathSafety 默认拦截跨盘路径");
+        Assert((bool)Invoke("PathSafety", "IsSafeToClean", @"C:\ProgramData\Microsoft\Windows Defender\Support", false), "PathSafety 放行 Defender Support");
+        Assert((bool)Invoke("PathSafety", "IsSafeToClean", @"C:\ProgramData\NVIDIA Corporation\Downloader", false), "PathSafety 放行 NVIDIA Downloader");
+        Assert((bool)Invoke("PathSafety", "IsSafeToClean", @"C:\NVIDIA\DisplayDriver", false), "PathSafety 放行 C:\\NVIDIA");
+
+        // 2. Gemini / Semver 旧版本清理修复（回归双 Skip(1) 漏删 bug）
+        string semverRoot = Directory.CreateDirectory(Path.Combine(fixtures, "semver-app")).FullName;
+        string v1 = Directory.CreateDirectory(Path.Combine(semverRoot, "app-1.2.3")).FullName;
+        string v2 = Directory.CreateDirectory(Path.Combine(semverRoot, "app-1.10.0")).FullName;
+        File.WriteAllBytes(Path.Combine(v1, "old.bin"), new byte[128]);
+        File.WriteAllBytes(Path.Combine(v2, "cur.bin"), new byte[64]);
+        var semverRes = (CleanResult)Invoke("CacheScanner", "CleanSemverKeepNewest", semverRoot, CancellationToken.None);
+        Assert(semverRes.FreedBytes == 128 && !Directory.Exists(v1) && File.Exists(Path.Combine(v2, "cur.bin")),
+            "Semver 旧版本清理不再双 Skip，正确删旧留新");
+
+        // 3. 通用单文件清理修复
+        string singleFile = Path.Combine(fixtures, "orphan-installer.7z");
+        File.WriteAllBytes(singleFile, new byte[256]);
+        var singleItem = new CacheItem
+        {
+            Name = "测试单文件安装包",
+            Path = singleFile,
+            Exists = true,
+            SizeBytes = 256,
+            AllowCrossDrive = true
+        };
+        var singleRes = CacheScanner.CleanItem(singleItem);
+        Assert(singleRes.FreedBytes == 256 && !File.Exists(singleFile), "通用单文件规则不再沦为死代码");
+
+        // 4. Winapp2Importer 解析与 ExcludeKey 保护
+        string w2Dir = Directory.CreateDirectory(Path.Combine(fixtures, "w2-app")).FullName;
+        File.WriteAllBytes(Path.Combine(w2Dir, "trash.log"), new byte[100]);
+        File.WriteAllBytes(Path.Combine(w2Dir, "keep.log"), new byte[50]);
+        string[] w2Lines =
+        [
+            "[Test App Logs*]",
+            "Section=Applications",
+            "Default=True",
+            $"FileKey1={w2Dir}|*.log|RECURSE",
+            $"ExcludeKey1=FILE|{w2Dir}|keep.log"
+        ];
+        var parsedRules = (System.Collections.IList)Invoke("Winapp2Importer", "ParseLines", (object)w2Lines);
+        Assert(parsedRules.Count == 1, "Winapp2Importer 正确解析条目");
+        var w2Clean = (CleanResult)Invoke("FileCleaner", "CleanFiltered", w2Dir, "*.log", true, null!, false, CancellationToken.None, null!, new[] { "keep.log" });
+        Assert(w2Clean.FreedBytes == 100 && !File.Exists(Path.Combine(w2Dir, "trash.log")) && File.Exists(Path.Combine(w2Dir, "keep.log")),
+            "Winapp2 ExcludeKey 精确保护排除文件");
+
+        // 5. DuplicateFileScanner 三级哈希校验（含同大小同头尾不同中间字节防碰撞）
+        string dupDir = Directory.CreateDirectory(Path.Combine(fixtures, "dups")).FullName;
+        byte[] contentA = new byte[12000];
+        Array.Fill(contentA, (byte)0x41);
+        byte[] contentFake = (byte[])contentA.Clone();
+        contentFake[6000] = 0x42; // 仅中间字节不同，头尾 4KB 完全相同！
+        File.WriteAllBytes(Path.Combine(dupDir, "a1.bin"), contentA);
+        File.WriteAllBytes(Path.Combine(dupDir, "a2.bin"), contentA);
+        File.WriteAllBytes(Path.Combine(dupDir, "fake.bin"), contentFake);
+        File.WriteAllBytes(Path.Combine(dupDir, "unique.bin"), new byte[5000]);
+        var dupGroups = (System.Collections.IList)Invoke("DuplicateFileScanner", "Scan", dupDir, 1024L, null!, CancellationToken.None);
+        Assert(dupGroups.Count == 1, "三级哈希准确筛出真实重复组且不误判同头尾不同中间文件");
+
+        // 6. Restart Manager 占用进程检测
+        string lockedFile = Path.Combine(fixtures, "rm-locked.dat");
+        File.WriteAllBytes(lockedFile, new byte[64]);
+        using (var fs = new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var lockers = (System.Collections.IList)Invoke("ProcessLockDetector", "FindLockingProcesses", (object)new[] { lockedFile });
+            bool foundSelf = false;
+            int myPid = Environment.ProcessId;
+            foreach (var l in lockers)
+                if ((int)l.GetType().GetProperty("Pid")!.GetValue(l)! == myPid) foundSelf = true;
+            Assert(foundSelf, "Restart Manager 精确定位锁文件进程 PID");
+        }
+
+        // 7. NeverAutoCheck 危险/极慢项绝不被静默恢复勾选
+        var neverSet = (HashSet<string>)typeof(CacheScanner).Assembly.GetType("CacheCleaner.AppSettings")!
+            .GetField("NeverAutoCheckNames", Hidden)!.GetValue(null)!;
+        Assert(neverSet.Contains("Windows 组件存储 (WinSxS)") && neverSet.Contains("系统还原点（卷影副本）"),
+            "WinSxS 与卷影副本纳入永不自动勾选清单");
+
+        // 8. SqliteCompactor 可用性探测不崩溃
+        var sqliteType = typeof(CacheScanner).Assembly.GetType("CacheCleaner.SqliteCompactor")!;
+        bool sqliteAvail = (bool)sqliteType.GetProperty("IsAvailable", Hidden)!.GetValue(null)!;
+        Console.WriteLine($"PASS SqliteCompactor 探测完成（winsqlite3.dll 可用={sqliteAvail}）");
     }
     static void TestCoverage(string fixtures)
     {
@@ -284,7 +378,7 @@ class Regression
         var types=typeof(CacheScanner).Assembly.GetType("CacheCleaner.ProjectRegistry")!.GetProperty("All",BindingFlags.Public|BindingFlags.Static)!.GetValue(null)!;
         var found=new List<CacheItem>();
         Invoke("CacheScanner","WalkProjects",root,0,types,found,CancellationToken.None);
-        Assert(found.Count==4,"项目匹配保持类型优先级、附加标记和后缀规则，并识别 csproj");
+        Assert(found.Count==5,"多语言项目同时识别 node_modules 与 .venv，并支持附加标记和 csproj 后缀");
         Assert(found.Single(item=>item.Path==Path.Combine(root,"node","node_modules")).Risk==RiskLevel.Warn,"主标记大小写匹配与活跃项目分级保持一致");
         Assert(found.Single(item=>item.Path==Path.Combine(root,"python",".venv")).Risk==RiskLevel.Warn,"附加标记参与活跃度判断，近期项目保持注意级别");
         Assert(found.Single(item=>item.Path==Path.Combine(root,"dotnet-project","obj")).Risk==RiskLevel.Warn,"csproj 后缀标记参与活跃度判断");
@@ -304,6 +398,14 @@ class Regression
         Assert(grid.Rows[1].Cells["Checked"].Value is true && grid.Rows[1].Tag is CacheItem { Name:"[项目] fixture" },"行保留原始清理身份");
         Assert(grid.Columns.Contains("Result"),"处理结果独立列");
         Assert(Field<Control>("btnTrend").ContextMenuStrip!.Items.Cast<ToolStripItem>().Any(i => i.Text == "全盘占用扫描"), "主界面提供全盘占用扫描入口");
+        Assert(Field<Control>("btnTrend").ContextMenuStrip!.Items.Cast<ToolStripItem>().Any(i => i.Text == "重复大文件查找"), "主界面提供重复大文件查找入口");
+        Assert(Field<Control>("btnGrowth").Parent != null && Field<Control>("btnGrowth").Visible, "工具栏增长诊断按钮已恢复展示");
+        Assert(form.MaximizeBox, "主窗口支持最大化与拖拽缩放");
+        Assert(Field<Control>("btnCancel").Right < Field<Control>("btnGrowth").Left
+            && Field<Control>("btnGrowth").Right < Field<Control>("btnTrend").Left, "工具栏按钮左右分组互不重叠");
+        Assert(Field<Control>("lblSection").Right < Field<Control>("_cmbCategory").Left
+            && Field<Control>("_cmbCategory").Right < Field<Control>("_txtSearch").Left
+            && Field<Control>("_txtSearch").Right < Field<Control>("_chkOnlyChecked").Left, "筛选与搜索栏控件在高 DPI 下互不重叠");
         Call("SetState",Enum.Parse(typeof(MainForm).Assembly.GetType("CacheCleaner.UiState")!,"Cleaning"),"清理中","fixture");
         Call("SetControlsEnabled",false);
         Assert(!grid.Enabled && Field<Control>("btnCancel").Enabled,"清理时锁定表格并允许取消");
@@ -313,8 +415,7 @@ class Regression
         form.Refresh(); Application.DoEvents();
         using(var bitmap = new Bitmap(form.Width,form.Height))
         {
-            using var graphics=Graphics.FromImage(bitmap);
-            graphics.CopyFromScreen(form.Location,Point.Empty,form.Size);
+            form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, form.Size));
             bitmap.Save(Path.Combine(AppContext.BaseDirectory,"ui-check.png"));
         }
         var diskType = typeof(CacheScanner).Assembly.GetType("CacheCleaner.DiskUsageDialog")!;

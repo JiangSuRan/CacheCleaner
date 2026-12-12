@@ -3,24 +3,30 @@ using System.Text.Json;
 
 namespace CacheCleaner;
 
-/// <summary>
-/// 应用设置持久化（%LOCALAPPDATA%\CacheCleaner\settings.json）：
-/// 预览模式开关 + 上次清理时用户勾选的条目名（下次扫描按记录恢复勾选）。
-/// 读写失败静默降级为默认行为，绝不影响主流程。
-/// </summary>
 internal static class AppSettings
 {
     public static bool PreviewMode { get; set; }
-
-    /// <summary>上次勾选的条目名集合；HasCheckedSnapshot=false 时按风险等级自动勾选</summary>
+    public static int TempRetentionDays { get; set; } = 1;
+    public static bool EnableRebootDelete { get; set; }
+    public static bool EnableWinapp2 { get; set; } = true;
     public static HashSet<string> CheckedNames { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>是否已存在用户勾选记录（区分「首次使用」与「用户清空了全部勾选」）</summary>
+    public static HashSet<string> ExcludedPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
     public static bool HasCheckedSnapshot { get; private set; }
 
-    private static string FilePath => Path.Combine(
+    internal static readonly HashSet<string> NeverAutoCheckNames = new(StringComparer.Ordinal)
+    {
+        "Windows 组件存储 (WinSxS)",
+        "系统还原点（卷影副本）",
+        "WSL/Docker 虚拟磁盘",
+        "Docker 未使用数据",
+        "Windows 升级残留"
+    };
+
+    internal static string DataDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "CacheCleaner", "settings.json");
+        "CacheCleaner");
+
+    private static string FilePath => Path.Combine(DataDir, "settings.json");
 
     public static void Load()
     {
@@ -32,8 +38,29 @@ internal static class AppSettings
 
             PreviewMode = dto.PreviewMode;
             HasCheckedSnapshot = dto.HasCheckedSnapshot;
+            TempRetentionDays = dto.TempRetentionDays is >= 0 and <= 365 ? dto.TempRetentionDays.Value : 1;
+            EnableRebootDelete = dto.EnableRebootDelete ?? false;
+            EnableWinapp2 = dto.EnableWinapp2 ?? true;
+
             CheckedNames.Clear();
-            foreach (var name in dto.CheckedNames) CheckedNames.Add(name);
+            if (dto.CheckedNames != null)
+            {
+                foreach (var name in dto.CheckedNames)
+                {
+                    if (!string.IsNullOrWhiteSpace(name) && !NeverAutoCheckNames.Contains(name))
+                        CheckedNames.Add(name);
+                }
+            }
+
+            ExcludedPaths.Clear();
+            if (dto.ExcludedPaths != null)
+            {
+                foreach (var p in dto.ExcludedPaths)
+                {
+                    if (!string.IsNullOrWhiteSpace(p))
+                        ExcludedPaths.Add(NormalizePath(p));
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -41,20 +68,33 @@ internal static class AppSettings
         }
     }
 
-    /// <summary>保存预览开关与当前勾选集合（以本次传入为准整体覆盖）</summary>
     public static void Save(bool previewMode, IEnumerable<string> checkedNames)
+    {
+        PreviewMode = previewMode;
+        CheckedNames.Clear();
+        foreach (var name in checkedNames)
+        {
+            if (!string.IsNullOrWhiteSpace(name) && !NeverAutoCheckNames.Contains(name))
+                CheckedNames.Add(name);
+        }
+        HasCheckedSnapshot = true;
+        Persist();
+    }
+
+    public static void Persist()
     {
         try
         {
-            PreviewMode = previewMode;
-            CheckedNames.Clear();
-            foreach (var name in checkedNames) CheckedNames.Add(name);
-            HasCheckedSnapshot = true;
-
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath,
-                JsonSerializer.Serialize(new SettingsDto(PreviewMode, HasCheckedSnapshot, CheckedNames.ToList()),
-                    new JsonSerializerOptions { WriteIndented = true }));
+            Directory.CreateDirectory(DataDir);
+            var dto = new SettingsDto(
+                PreviewMode,
+                HasCheckedSnapshot,
+                CheckedNames.ToList(),
+                TempRetentionDays,
+                EnableRebootDelete,
+                EnableWinapp2,
+                ExcludedPaths.ToList());
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex)
         {
@@ -62,5 +102,49 @@ internal static class AppSettings
         }
     }
 
-    private sealed record SettingsDto(bool PreviewMode, bool HasCheckedSnapshot, List<string> CheckedNames);
+    public static bool IsExcluded(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || ExcludedPaths.Count == 0) return false;
+        try
+        {
+            var full = NormalizePath(path);
+            foreach (var ex in ExcludedPaths)
+            {
+                if (full.Equals(ex, StringComparison.OrdinalIgnoreCase)
+                    || full.StartsWith(ex + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    public static void AddExclusion(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        ExcludedPaths.Add(NormalizePath(path));
+        Persist();
+    }
+
+    public static void RemoveExclusion(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        ExcludedPaths.Remove(NormalizePath(path));
+        Persist();
+    }
+
+    private static string NormalizePath(string path)
+    {
+        try { return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar); }
+        catch { return path.TrimEnd(Path.DirectorySeparatorChar); }
+    }
+
+    private sealed record SettingsDto(
+        bool PreviewMode,
+        bool HasCheckedSnapshot,
+        List<string>? CheckedNames,
+        int? TempRetentionDays = null,
+        bool? EnableRebootDelete = null,
+        bool? EnableWinapp2 = null,
+        List<string>? ExcludedPaths = null);
 }

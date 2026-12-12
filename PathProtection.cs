@@ -2,14 +2,41 @@ namespace CacheCleaner;
 
 internal static class PathProtection
 {
-    private static readonly Lazy<string[]> ProtectedRoots = new(() => ProtectedPaths()
-        .Select(p => Path.GetFullPath(p).TrimEnd(Path.DirectorySeparatorChar)).ToArray());
+    private static readonly object Gate = new();
+    private static string[]? _protectedRoots;
+
+    private static string[] GetProtectedRoots()
+    {
+        var cached = _protectedRoots;
+        if (cached != null) return cached;
+        lock (Gate)
+        {
+            return _protectedRoots ??= ProtectedPaths()
+                .Select(Normalize)
+                .Where(p => p.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+    }
+
+    internal static void InvalidateCache()
+    {
+        lock (Gate) _protectedRoots = null;
+    }
+
     internal static bool IsWithin(string path, string root)
     {
-        var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
-        var parent = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+        var full = Normalize(path);
+        var parent = Normalize(root);
+        if (full.Length == 0 || parent.Length == 0) return false;
         return full.Equals(parent, StringComparison.OrdinalIgnoreCase)
             || full.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Normalize(string path)
+    {
+        try { return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar); }
+        catch { return ""; }
     }
 
     private static IEnumerable<string> ProtectedPaths()
@@ -24,6 +51,7 @@ internal static class PathProtection
                 BaseFolder.UserProfile => ctx.UserProfile,
                 BaseFolder.Windows => ctx.WindowsDir,
                 BaseFolder.ProgramData => ctx.ProgramData,
+                BaseFolder.LocalLow => ctx.LocalLow,
                 _ => CacheScanner.SysRoot
             };
             yield return Path.Combine(root, rule.Path);
@@ -36,18 +64,57 @@ internal static class PathProtection
 
     internal static bool IsProtected(string path)
     {
-        // 编辑器本地历史可能包含尚未提交或备份的内容。
-        var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+        var full = Normalize(path);
+        if (full.Length == 0) return false;
         if (full.Split(Path.DirectorySeparatorChar)
-            .Any(p => p.Equals("LocalHistory", StringComparison.OrdinalIgnoreCase))) return true;
-        return ProtectedRoots.Value.Any(root => full.Equals(root, StringComparison.OrdinalIgnoreCase)
-            || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            .Any(p => p.Equals("LocalHistory", StringComparison.OrdinalIgnoreCase)))
+            return true;
+        var roots = GetProtectedRoots();
+        for (int i = 0; i < roots.Length; i++)
+        {
+            var root = roots[i];
+            if (full.Equals(root, StringComparison.OrdinalIgnoreCase)
+                || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool HasProtectedDescendant(string directoryPath)
+    {
+        var full = Normalize(directoryPath);
+        if (full.Length == 0) return false;
+        var prefix = full + Path.DirectorySeparatorChar;
+        var roots = GetProtectedRoots();
+        for (int i = 0; i < roots.Length; i++)
+        {
+            if (roots[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     internal static bool HasLinkedAncestor(string path)
     {
-        for (var current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return true;
+        try
+        {
+            for (var current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+            {
+                if (current.Length <= 3) break;
+                try
+                {
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                        return true;
+                }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
+            }
+        }
+        catch { }
         return false;
     }
+
+    internal static bool IsProtectedOrLinked(string path) => IsProtected(path) || HasLinkedAncestor(path);
 }

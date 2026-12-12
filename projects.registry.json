@@ -10,6 +10,7 @@
         { "path": ".svelte-kit", "regenerate": "npm run dev" },
         { "path": ".turbo", "regenerate": "构建缓存，自动重建" },
         { "path": ".parcel-cache", "regenerate": "构建缓存，自动重建" },
+        { "path": ".vite", "regenerate": "Vite 开发缓存，自动重建" },
         { "path": ".angular", "regenerate": "ng build" },
         { "path": "coverage", "regenerate": "npm run test:coverage" },
         { "path": ".eslintcache", "regenerate": "下次 lint 自动重建", "file": true }
@@ -61,6 +62,23 @@
       "artifacts": [
         { "path": "build", "regenerate": "gradle build" },
         { "path": ".gradle", "regenerate": "gradle wrapper 自动生成" }
+      ]
+    },
+    {
+      "id": "cmake",
+      "marker": "CMakeLists.txt",
+      "artifacts": [
+        { "path": "build", "regenerate": "cmake --build build" },
+        { "path": "cmake-build-debug", "regenerate": "CMake 重新构建" },
+        { "path": "cmake-build-release", "regenerate": "CMake 重新构建" }
+      ]
+    },
+    {
+      "id": "r",
+      "marker": ".Rproj",
+      "markersSuffix": [".Rproj"],
+      "artifacts": [
+        { "path": ".Rproj.user", "regenerate": "RStudio 打开项目时自动重建" }
       ]
     },
     {

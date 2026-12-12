@@ -30,6 +30,7 @@ internal static class AgentCatalog
                     Path = Path.Combine(agent.Home, item.Path),
                     Desc = item.Desc,
                     Risk = item.Risk,
+                    Category = "开发与AI",
                     Clean = item.Clean,
                     FilesPatterns = item.FilesPatterns,
                     MinAgeDays = item.MinAgeDays,
@@ -100,6 +101,7 @@ internal sealed class CatalogAgent
         BaseFolder.UserProfile => Path.Combine(new ScanContext().UserProfile, Home),
         BaseFolder.LocalAppData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Home),
         BaseFolder.AppData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Home),
+        BaseFolder.LocalLow => Path.Combine(new ScanContext().LocalLow, Home),
         BaseFolder.ProgramData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Home),
         BaseFolder.Windows => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), Home),
         _ => Path.Combine(CacheScanner.SysRoot, Home)

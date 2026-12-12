@@ -12,7 +12,7 @@ public static class CleanLog
     private static readonly object Gate = new();
     private static readonly List<string> FailureNotes = new();
 
-    private static string LogDir => Path.Combine(
+    internal static string LogDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CacheCleaner", "logs");
 

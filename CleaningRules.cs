@@ -5,23 +5,27 @@ using System.Text.Json.Serialization;
 
 namespace CacheCleaner;
 
-/// <summary>
-/// 声明式清理规则（JSON）：
-/// - 默认规则内嵌为 rules.default.json，随程序发布；
-/// - 可在 exe 同目录或 %LOCALAPPDATA%\CacheCleaner\ 放 rules.user.json 新增/按名称覆盖规则，
-///   无需重新编译（对标 Winapp2.ini 的规则库思路）。过程性扫描器仍留在代码中。
-/// 规则字段：
-///   name/base(localAppData|appData|userProfile|windows|programData|driveRoot)/path/desc
-///   risk(safe|warn|danger)/kind(path|file|special)/clean(directory|files|reportOnly)
-///   filesPatterns/minAgeDays/skipSize/guardProcesses
-/// </summary>
 internal static class CleaningRules
 {
+    private static readonly object Gate = new();
     private static IReadOnlyList<CleaningRule>? _all;
 
-    public static IReadOnlyList<CleaningRule> All => _all ??= Load();
+    public static IReadOnlyList<CleaningRule> All
+    {
+        get
+        {
+            var cached = _all;
+            if (cached != null) return cached;
+            lock (Gate) return _all ??= Load();
+        }
+    }
 
-    /// <summary>按名称精确查规则（清理端据此取清理方式与进程守卫）</summary>
+    public static void Reload()
+    {
+        lock (Gate) _all = null;
+        PathProtection.InvalidateCache();
+    }
+
     public static CleaningRule? Find(string name) =>
         All.FirstOrDefault(r => r.Name.Equals(name, StringComparison.Ordinal));
 
@@ -29,7 +33,6 @@ internal static class CleaningRules
     {
         var rules = new List<CleaningRule>();
 
-        // 1) 内嵌默认规则——解析失败也要兜住，宁可少显示条目不可崩溃
         try
         {
             using var stream = Assembly.GetExecutingAssembly()
@@ -45,13 +48,10 @@ internal static class CleaningRules
             Debug.WriteLine($"解析内嵌规则失败: {ex.Message}");
         }
 
-        // 2) 侧车规则：exe 同目录（便携场景）与用户目录（安装场景），同名覆盖、新名追加；
-        //    侧车写错绝不影响正常扫描
         var sidecars = new[]
         {
             Path.Combine(AppContext.BaseDirectory, "rules.user.json"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CacheCleaner", "rules.user.json")
+            Path.Combine(AppSettings.DataDir, "rules.user.json")
         };
         foreach (var sidecar in sidecars)
         {
@@ -60,7 +60,6 @@ internal static class CleaningRules
             {
                 var userRules = JsonSerializer.Deserialize<List<CleaningRule>>(File.ReadAllText(sidecar), JsonOptions);
                 if (userRules == null) continue;
-
                 foreach (var rule in userRules)
                 {
                     rules.RemoveAll(r => r.Name.Equals(rule.Name, StringComparison.Ordinal));
@@ -73,14 +72,78 @@ internal static class CleaningRules
             }
         }
 
-        // 3) Agent 目录：按收录数据编译 agent 规则（同名以先前来源优先）
         foreach (var rule in AgentCatalog.CompileRules())
         {
             rules.RemoveAll(r => r.Name.Equals(rule.Name, StringComparison.Ordinal));
             rules.Add(rule);
         }
 
+        foreach (var rule in rules)
+        {
+            if (string.IsNullOrWhiteSpace(rule.Category))
+                rule.Category = InferCategory(rule);
+        }
+
         return rules;
+    }
+
+    internal static string InferCategory(CleaningRule rule)
+    {
+        if (rule.Clean == "reportOnly") return "只读报告";
+        var n = rule.Name;
+        if (n.Contains("Chrome", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Edge", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Firefox", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Brave", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Vivaldi", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("WebView", StringComparison.OrdinalIgnoreCase))
+            return "浏览器";
+
+        if (n.Contains("Windows", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("系统", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Defender", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("DISM", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("CBS", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("MoSetup", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("SIH", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("DNS", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("回收站", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Delivery", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("RDP", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("崩溃", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("内核", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("错误报告", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("字体", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("USOShared", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("SleepStudy", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("AMD", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Intel", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("D3D", StringComparison.OrdinalIgnoreCase))
+            return "系统与驱动";
+
+        if (n.Contains("微信", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("腾讯", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("QQ", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("飞书", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("钉钉", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("百度", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("豆包", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("WPS", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Teams", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("OneDrive", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("bilibili", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("音乐", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("剪映", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("迅雷", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Steam", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Epic", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Obsidian", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("doc2x", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("软件管家", StringComparison.OrdinalIgnoreCase))
+            return "常用软件";
+
+        return "开发与AI";
     }
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
@@ -92,38 +155,22 @@ internal static class CleaningRules
     };
 }
 
-/// <summary>单条声明式清理规则（字段说明见 CleaningRules 类注释）</summary>
 internal sealed class CleaningRule
 {
     public string Name { get; set; } = "";
+    public string Category { get; set; } = "";
     public BaseFolder Base { get; set; } = BaseFolder.LocalAppData;
     public string Path { get; set; } = "";
     public string Desc { get; set; } = "";
     public RiskLevel Risk { get; set; } = RiskLevel.Safe;
-
-    /// <summary>path=基准目录+相对路径（默认）；file=单文件；special=按名称分发的特殊项</summary>
     public string Kind { get; set; } = "path";
-
-    /// <summary>directory=清空目录内容（默认）；files=按 filesPatterns 清匹配文件；reportOnly=只报告不清理</summary>
     public string Clean { get; set; } = "directory";
-
     public List<string>? FilesPatterns { get; set; }
-
-    /// <summary>files 模式下仅清理早于该天数的文件（如 CBS 日志 30 天）</summary>
     public int MinAgeDays { get; set; }
-
-    /// <summary>files 模式递归子目录（默认仅顶层）</summary>
     public bool Recursive { get; set; }
-
-    /// <summary>true 时跳过体积统计（WinSxS：硬链接虚高且全量遍历极慢）</summary>
     public bool SkipSize { get; set; }
-
-    /// <summary>clean=command 时执行的官方清理命令（如 pnpm store prune / go clean -modcache），经 cmd /c 解析 .cmd 垫片</summary>
+    public bool NeverAutoCheck { get; set; }
     public string? Command { get; set; }
-
-    /// <summary>命令式清理的超时（毫秒），默认 10 分钟</summary>
     public int CommandTimeoutMs { get; set; } = 600_000;
-
-    /// <summary>清理前检查的进程名，任一运行中即跳过该项（如浏览器运行时其缓存必然被锁）</summary>
     public List<string>? GuardProcesses { get; set; }
 }
