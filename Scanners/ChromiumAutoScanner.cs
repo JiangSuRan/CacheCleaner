@@ -160,6 +160,113 @@ internal static class ChromiumAutoScanner
         ScanAppDataRoot(items, ctx.AppData, progress, ref current, ref total, ct);
         ScanAppDataRoot(items, ctx.LocalAppData, progress, ref current, ref total, ct);
         ScanWebView2Caches(items, ctx, progress, ref current, ref total, ct);
+        ScanWebStorageCaches(items, ctx, progress, ref current, ref total, ct);
+        ScanLarkProfileCaches(items, ctx, progress, ref current, ref total, ct);
+        ScanCodexWebCaches(items, ctx, progress, ref current, ref total, ct);
+    }
+
+    /// <summary>
+    /// Electron 应用的 WebStorage 按来源分目录（WebStorage\&lt;origin&gt;\CacheStorage）。
+    /// 整棵 WebStorage 常被 reportOnly 规则当用户数据保护，导致其中 1GB 级的 HTTP/Service Worker 缓存漏掉；
+    /// 这里只把每个来源下的 CacheStorage 等明确缓存目录列为可清理项。
+    /// </summary>
+    private static void ScanWebStorageCaches(
+        List<CacheItem> items,
+        ScanContext ctx,
+        IProgress<(int current, int total, string name)>? progress,
+        ref int current,
+        ref int total,
+        CancellationToken ct)
+    {
+        if (!Directory.Exists(ctx.AppData)) return;
+        try
+        {
+            foreach (var app in Directory.GetDirectories(ctx.AppData))
+            {
+                ct.ThrowIfCancellationRequested();
+                var appName = Path.GetFileName(app);
+                var webStorage = Path.Combine(app, "WebStorage");
+                if (!Directory.Exists(webStorage)) continue;
+                string label = KnownAppMap.TryGetValue(appName, out var known)
+                    ? $"{known.Label} WebStorage"
+                    : $"{appName} WebStorage";
+                string category = KnownAppMap.TryGetValue(appName, out var known2) ? known2.Category : "开发与AI";
+                string[] guards = KnownAppMap.TryGetValue(appName, out var known3) ? known3.Guards : [appName];
+                foreach (var origin in Directory.GetDirectories(webStorage))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var originName = Path.GetFileName(origin);
+                    foreach (var cacheName in new[] { "CacheStorage", "Cache", "Code Cache", "GPUCache", "ScriptCache" })
+                    {
+                        var dir = Path.Combine(origin, cacheName);
+                        if (!Directory.Exists(dir) || AppSettings.IsExcluded(dir) || PathProtection.IsProtected(dir)) continue;
+                        AddProfileCacheItem(items, dir, $"{label} {originName}", cacheName, category, guards, progress, ref current, ref total);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { Debug.WriteLine($"扫描 WebStorage 缓存失败: {ex.Message}"); }
+    }
+
+    /// <summary>飞书 aha 的 profile_explorer 里有 Service Worker CacheStorage 与缓存目录（1GB 级），此前整棵 users 目录被跳过。</summary>
+    private static void ScanLarkProfileCaches(
+        List<CacheItem> items,
+        ScanContext ctx,
+        IProgress<(int current, int total, string name)>? progress,
+        ref int current,
+        ref int total,
+        CancellationToken ct)
+    {
+        var users = Path.Combine(ctx.AppData, "LarkShell", "aha", "users");
+        if (!Directory.Exists(users)) return;
+        try
+        {
+            foreach (var user in Directory.GetDirectories(users))
+            {
+                ct.ThrowIfCancellationRequested();
+                var profile = Path.Combine(user, "profile_explorer");
+                if (!Directory.Exists(profile)) continue;
+                // profile_explorer 整体被 reportOnly 保护；PathProtection 只放行其中明确的 CacheStorage/Cache 子目录
+                ScanChromiumCacheSubDirs(items, profile, "飞书 profile_explorer", "常用软件", ["LarkShell", "Feishu"], progress, ref current, ref total, ct);
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { Debug.WriteLine($"扫描飞书 profile_explorer 缓存失败: {ex.Message}"); }
+    }
+
+    /// <summary>Codex 桌面版打包在 UWP 容器里（Packages\OpenAI.Codex_*），其网页界面缓存位于 LocalCache\Roaming\Codex\web。</summary>
+    private static void ScanCodexWebCaches(
+        List<CacheItem> items,
+        ScanContext ctx,
+        IProgress<(int current, int total, string name)>? progress,
+        ref int current,
+        ref int total,
+        CancellationToken ct)
+    {
+        var packages = Path.Combine(ctx.LocalAppData, "Packages");
+        if (!Directory.Exists(packages)) return;
+        try
+        {
+            foreach (var pkg in Directory.GetDirectories(packages, "OpenAI.Codex_*"))
+            {
+                ct.ThrowIfCancellationRequested();
+                var web = Path.Combine(pkg, "LocalCache", "Roaming", "Codex", "web");
+                if (!Directory.Exists(web)) continue;
+                foreach (var variant in Directory.GetDirectories(web))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    foreach (var profile in Directory.GetDirectories(variant))
+                    {
+                        var name = Path.GetFileName(profile);
+                        if (!name.Equals("Default", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase)) continue;
+                        ScanChromiumCacheSubDirs(items, profile, "Codex 网页界面", "开发与AI", ["Codex"], progress, ref current, ref total, ct);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { Debug.WriteLine($"扫描 Codex 网页缓存失败: {ex.Message}"); }
     }
 
     private static void ScanAppDataRoot(

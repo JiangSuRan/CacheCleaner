@@ -856,10 +856,9 @@
   {
     "name": "Windows 升级残留",
     "category": "系统与驱动",
-    "desc": "Windows.old/$GetCurrent/ESD 升级残留，走 cleanmgr /autoclean，执行后无法回滚旧版本",
-    "risk": "warn",
-    "kind": "special",
-    "neverAutoCheck": true
+    "desc": "旧版本 Windows 的备份（Windows.old / $WINDOWS.~BT / ESD 等），删除后无法回滚到旧版本；Windows 也会在升级 10 天后自动清理",
+    "risk": "safe",
+    "kind": "special"
   },
   {
     "name": "系统还原点（卷影副本）",
@@ -945,7 +944,7 @@
     "base": "windows",
     "path": "Panther",
     "desc": "系统安装/升级阶段日志（排查安装故障时有参考价值）",
-    "risk": "warn"
+    "risk": "safe"
   },
   {
     "name": "用户级错误报告",
@@ -1074,5 +1073,253 @@
     "desc": "origin 存储桶（只读报告）：删除会丢 IDE 本地状态",
     "risk": "warn",
     "clean": "reportOnly"
+  },
+  {
+    "name": "豆包更新安装包",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Doubao\\User Data\\update\\update_download",
+    "desc": "豆包桌面端已下载的更新分片包，更新完成后遗留可删，下次更新会重新下载；不影响当前已安装版本（运行中自动守卫）",
+    "risk": "safe",
+    "guardProcesses": ["Doubao"]
+  },
+  {
+    "name": "豆包沙箱镜像",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Doubao\\User Data\\sandbox_runtime\\bases",
+    "desc": "豆包 AI 沙箱/智能体功能的环境镜像，删除后再次使用沙箱功能时需重新下载镜像（运行中自动守卫）",
+    "risk": "warn",
+    "neverAutoCheck": true,
+    "guardProcesses": ["Doubao"]
+  },
+  {
+    "name": "豆包沙箱下载缓存",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Doubao\\User Data\\sandbox_runtime\\downloads",
+    "desc": "豆包沙箱组件的下载缓存，需要时自动重新下载（运行中自动守卫）",
+    "risk": "safe",
+    "guardProcesses": ["Doubao"]
+  },
+  {
+    "name": "豆包输入法更新包",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "DoubaoIme\\Update\\Downloads",
+    "desc": "豆包输入法已下载的更新安装包（.imepkg 与 exe），安装完成后遗留可删；更新进行中请勿删（运行中自动守卫）",
+    "risk": "warn",
+    "neverAutoCheck": true,
+    "guardProcesses": ["DoubaoIme"]
+  },
+  {
+    "name": "Antigravity 更新安装包",
+    "category": "开发与AI",
+    "base": "localAppData",
+    "path": "antigravity-updater\\pending",
+    "desc": "Antigravity IDE 更新器下载的待安装更新包，更新应用后遗留；更新排队中误删会导致本次更新重新下载（运行中自动守卫）",
+    "risk": "warn",
+    "neverAutoCheck": true,
+    "guardProcesses": ["Antigravity"]
+  },
+  {
+    "name": "Netcatty 更新安装包",
+    "category": "开发与AI",
+    "base": "localAppData",
+    "path": "netcatty-updater\\pending",
+    "desc": "Netcatty 更新器（Electron updater）的 pending 待安装包，更新应用后遗留可删（运行中自动守卫）",
+    "risk": "warn",
+    "neverAutoCheck": true,
+    "guardProcesses": ["netcatty"]
+  },
+  {
+    "name": "小绿鲸更新安装包",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "xljsci\\pending",
+    "desc": "小绿鲸文献管理器更新器已下载的安装包，安装完成后遗留；若提示有待更新请勿删",
+    "risk": "warn",
+    "neverAutoCheck": true
+  },
+  {
+    "name": "Google 更新器 CRX 缓存",
+    "category": "系统与驱动",
+    "base": "localAppData",
+    "path": "Google\\GoogleUpdater\\crx_cache",
+    "desc": "Google 更新器下载的应用更新载荷缓存（哈希命名 CRX + metadata.json），按需重新下载；winapp2 社区清单亦收录 GoogleUpdater 清理项（更新器运行中自动守卫）",
+    "risk": "safe",
+    "guardProcesses": ["GoogleUpdater", "GoogleUpdaterHigh", "GoogleUpdaterMedium"]
+  },
+  {
+    "name": "GreenCore 旧浏览器内核压缩包",
+    "category": "常用软件",
+    "base": "appData",
+    "path": "GreenCore7z",
+    "desc": "软件管家浏览器内核的 7z 安装存档，内核已解压安装后存档可删、需要时可重新下载；仅删 chrome.7z，同目录 greencore.dll 等程序文件不动",
+    "risk": "safe",
+    "clean": "files",
+    "filesPatterns": ["chrome.7z"],
+    "recursive": true
+  },
+  {
+    "name": "Office 加载项缓存 (Wef)",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Microsoft\\Office\\16.0\\Wef",
+    "desc": "Office 网页加载项（WEF）的脚本与资源缓存，删除后加载项首次启动时重新下载；Office 组件运行中自动守卫",
+    "risk": "safe",
+    "guardProcesses": ["winword", "excel", "powerpnt", "outlook"]
+  },
+  {
+    "name": "Office 加载项包缓存 (SolutionPackages)",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Microsoft\\Office\\SolutionPackages",
+    "desc": "Office 网页加载项的部署包缓存，删除后加载项由 Office 重新拉取；Office 组件运行中自动守卫",
+    "risk": "safe",
+    "guardProcesses": ["winword", "excel", "powerpnt", "outlook"]
+  },
+  {
+    "name": "Office 文件缓存 (OfficeFileCache)",
+    "category": "只读报告",
+    "base": "localAppData",
+    "path": "Microsoft\\Office\\16.0\\OfficeFileCache",
+    "desc": "Office 上传中心的文件缓存，可能含尚未同步完成的文档副本，删除可能丢失未上传更改（只读报告）：由 Office 自身或 winapp2 社区清单管理，本工具不代删",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "Windows RE 更新日志",
+    "category": "系统与驱动",
+    "base": "windows",
+    "path": "Logs\\WinREAgent",
+    "desc": "Windows 恢复环境（WinRE）更新过程的诊断日志，仅排查用途",
+    "risk": "safe"
+  },
+  {
+    "name": "Windows 用户字体缓存",
+    "category": "系统与驱动",
+    "base": "localAppData",
+    "path": "Microsoft\\FontCache",
+    "desc": "Office 云字体目录与字体预览缓存（Catalog/CloudFonts/PreviewFont），其中 CloudFonts 含按需下载的云字体；删除后 Office 需重新拉取目录与字体，文档里的云字体在重新下载前可能显示异常",
+    "risk": "safe",
+    "guardProcesses": ["winword", "excel", "powerpnt", "outlook"]
+  },
+  {
+    "name": "GDI+ 字体缓存",
+    "category": "系统与驱动",
+    "base": "localAppData",
+    "path": "GDIPFONTCACHEV1.DAT",
+    "kind": "file",
+    "desc": "GDI+ 全局字体缓存文件（winapp2 社区清单收录），删除后系统重建",
+    "risk": "safe"
+  },
+  {
+    "name": "uv Python 托管解释器",
+    "category": "只读报告",
+    "base": "appData",
+    "path": "uv\\python",
+    "desc": "uv 下载托管的 CPython 构建目录（只读报告）：虚拟环境若引用该解释器，删除后将无法启动；用 uv python uninstall 管理，本工具不代删",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "uv 工具环境",
+    "category": "只读报告",
+    "base": "appData",
+    "path": "uv\\tools",
+    "desc": "uv tool install 安装的工具环境（相当于 pipx 应用，只读报告）：用 uv tool list / uv tool uninstall 管理，本工具不代删",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "Rust 工具链",
+    "category": "只读报告",
+    "base": "userProfile",
+    "path": ".rustup\\toolchains",
+    "desc": "rustup 安装的 Rust 工具链（只读报告）：官方 rustup toolchain uninstall <名> 管理；手工删除会留下 rustup 记录不一致",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "Keras 模型与数据缓存",
+    "category": "只读报告",
+    "base": "userProfile",
+    "path": ".keras",
+    "desc": "Keras/TF 下载的模型权重与数据集缓存（只读报告）：确认不再使用后手动清理",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "celltypist 模型缓存",
+    "category": "只读报告",
+    "base": "userProfile",
+    "path": ".celltypist",
+    "desc": "celltypist 细胞类型注释模型的权重缓存（只读报告）：模型按需重新下载，确认后手动清理",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "Codex 沙箱运行时",
+    "category": "只读报告",
+    "base": "userProfile",
+    "path": ".codex\\.sandbox-bin",
+    "desc": "Codex CLI 沙箱运行时二进制（只读报告）：删除后沙箱功能需重新初始化，本工具不代删",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "TinyTeX 发行版",
+    "category": "只读报告",
+    "base": "appData",
+    "path": "TinyTeX",
+    "desc": "TinyTeX 轻量 LaTeX 发行版（只读报告）：用 tlmgr 管理宏包或重装，删除将丢失已装宏包，本工具不代删",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "NVIDIA NGX 模型",
+    "category": "只读报告",
+    "base": "programData",
+    "path": "NVIDIA\\NGX",
+    "desc": "NVIDIA NGX 按需下载的 AI 模型（DLSS 等超分模型，只读报告）：删除后游戏首次启用相应功能时重新下载",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "用户级安装包缓存",
+    "category": "只读报告",
+    "base": "localAppData",
+    "path": "Package Cache",
+    "desc": "单用户 MSI/Burn 安装包缓存（GUID 目录，只读报告）：删除会破坏对应应用的修复/卸载",
+    "risk": "warn",
+    "clean": "reportOnly"
+  },
+  {
+    "name": "Positron 助手日志",
+    "category": "开发与AI",
+    "base": "userProfile",
+    "path": ".posit\\assistant\\logs",
+    "desc": "Positron 助手扩展的日志文件（含 extension-host.log.old 与 request-logs），清理后自动重建",
+    "risk": "safe",
+    "guardProcesses": ["Positron"]
+  },
+  {
+    "name": "Positron Python 扩展字节码缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Positron\\User\\globalStorage\\ms-python.python\\pycache",
+    "desc": "Positron Python 扩展为工作区生成的 .pyc 字节码缓存，删除后按需重建",
+    "risk": "safe",
+    "guardProcesses": ["Positron"]
+  },
+  {
+    "name": "迅雷更新下载包",
+    "category": "常用软件",
+    "base": "programData",
+    "path": "Thunder Network\\XLLiveUD\\Download",
+    "desc": "迅雷升级程序下载的旧安装包副本，更新完成后遗留可删（运行中自动守卫）",
+    "risk": "safe",
+    "guardProcesses": ["Thunder", "XLLiveUD", "XLServicePlatform"]
   }
 ]

@@ -1,0 +1,83 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:CacheCleaner.Controls">
+
+    <!--
+      徽章与状态点（Astryx Badge / StatusDot）：
+      药丸 20px 高、全圆角、12px medium 字，柔和底 + 同系深字（Astryx badge = background-<hue> + text-<hue>）。
+      状态点 8px 圆，只表状态。风险药丸映射：Warn→需注意(Warning)、Danger→高风险(Danger)、
+      只读→中性+锁图标；Safe 不印药丸（简报决定）。
+    -->
+
+    <Style TargetType="ctl:Badge">
+        <Setter Property="Height" Value="{StaticResource Height.Pill}" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontFamily" Value="{StaticResource FontFamily.Body}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSize.Caption}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Background" Value="{DynamicResource Brush.NeutralSoft}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.NeutralInk}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ctl:Badge">
+                    <Border Background="{TemplateBinding Background}"
+                            CornerRadius="{StaticResource Radius.Pill}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Kind" Value="Success">
+                <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.SuccessText}" />
+            </Trigger>
+            <Trigger Property="Kind" Value="Warning">
+                <Setter Property="Background" Value="{DynamicResource Brush.WarningSoft}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+            </Trigger>
+            <Trigger Property="Kind" Value="Danger">
+                <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+            </Trigger>
+            <Trigger Property="Kind" Value="Info">
+                <Setter Property="Background" Value="{DynamicResource Brush.InfoSoft}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.InfoText}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="ctl:StatusDot">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.DataNeutral}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ctl:StatusDot">
+                    <Ellipse Fill="{TemplateBinding Foreground}" Width="8" Height="8" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Kind" Value="Success">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+            </Trigger>
+            <Trigger Property="Kind" Value="Warning">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+            </Trigger>
+            <Trigger Property="Kind" Value="Danger">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+            </Trigger>
+            <Trigger Property="Kind" Value="Info">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+</ResourceDictionary>

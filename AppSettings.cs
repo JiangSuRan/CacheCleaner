@@ -9,20 +9,35 @@ internal static class AppSettings
     public static int TempRetentionDays { get; set; } = 1;
     public static bool EnableRebootDelete { get; set; }
     public static bool EnableWinapp2 { get; set; } = true;
+    /// <summary>界面主题：Light、Dark 或 System（跟随系统）。</summary>
+    public static string Theme { get; set; } = "Light";
     public static HashSet<string> CheckedNames { get; } = new(StringComparer.Ordinal);
     public static HashSet<string> ExcludedPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
     public static bool HasCheckedSnapshot { get; private set; }
+    /// <summary>内容纸底层显示二次元插画（用户指定的外观，默认开）。深浅色下浓度由主窗口决定。</summary>
+    public static bool ShowIllustration { get; private set; } = true;
+    public static event EventHandler? IllustrationChanged;
+
+    public static void SetIllustration(bool show)
+    {
+        if (show == ShowIllustration) return;
+        ShowIllustration = show;
+        Persist();
+        IllustrationChanged?.Invoke(null, EventArgs.Empty);
+    }
 
     internal static readonly HashSet<string> NeverAutoCheckNames = new(StringComparer.Ordinal)
     {
         "Windows 组件存储 (WinSxS)",
         "系统还原点（卷影副本）",
         "WSL/Docker 虚拟磁盘",
-        "Docker 未使用数据",
-        "Windows 升级残留"
+        "Docker 未使用数据"
     };
 
-    internal static string DataDir => Path.Combine(
+    /// <summary>测试夹具用：把设置目录指到临时位置，避免读写真实的 settings.json。</summary>
+    internal static string? DataDirOverride { get; set; }
+
+    internal static string DataDir => DataDirOverride ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CacheCleaner");
 
@@ -37,10 +52,14 @@ internal static class AppSettings
             if (dto == null) return;
 
             PreviewMode = dto.PreviewMode;
-            HasCheckedSnapshot = dto.HasCheckedSnapshot;
+            // 空快照不是用户的勾选习惯：有一次在什么都没勾时保存，就会让以后每次扫描都不自动勾选任何项，
+            // 连「安全」级也不勾，清理按钮永远无事可做。空列表一律视作没有快照，回到按风险等级默认勾选。
+            HasCheckedSnapshot = dto.HasCheckedSnapshot && dto.CheckedNames is { Count: > 0 };
             TempRetentionDays = dto.TempRetentionDays is >= 0 and <= 365 ? dto.TempRetentionDays.Value : 1;
             EnableRebootDelete = dto.EnableRebootDelete ?? false;
             EnableWinapp2 = dto.EnableWinapp2 ?? true;
+            Theme = dto.Theme is "Light" or "Dark" or "System" ? dto.Theme : "Light";
+            ShowIllustration = dto.ShowIllustration ?? true;
 
             CheckedNames.Clear();
             if (dto.CheckedNames != null)
@@ -77,7 +96,7 @@ internal static class AppSettings
             if (!string.IsNullOrWhiteSpace(name) && !NeverAutoCheckNames.Contains(name))
                 CheckedNames.Add(name);
         }
-        HasCheckedSnapshot = true;
+        HasCheckedSnapshot = CheckedNames.Count > 0;
         Persist();
     }
 
@@ -93,7 +112,9 @@ internal static class AppSettings
                 TempRetentionDays,
                 EnableRebootDelete,
                 EnableWinapp2,
-                ExcludedPaths.ToList());
+                ExcludedPaths.ToList(),
+                Theme,
+                ShowIllustration);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex)
@@ -146,5 +167,7 @@ internal static class AppSettings
         int? TempRetentionDays = null,
         bool? EnableRebootDelete = null,
         bool? EnableWinapp2 = null,
-        List<string>? ExcludedPaths = null);
+        List<string>? ExcludedPaths = null,
+        string? Theme = null,
+        bool? ShowIllustration = null);
 }

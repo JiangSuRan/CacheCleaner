@@ -1,0 +1,16 @@
+<Window x:Class="CacheCleaner.Views.Dev.DesignGallery"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="设计系统画廊"
+        Width="1280" Height="800"
+        MinWidth="960" MinHeight="640">
+
+    <!--
+      画廊窗口壳：XAML 不引用任何 App 级资源、不嵌套任何 UserControl。
+      原因（实测）：Window 根的 BAML 解析期间，无论是本文件的 StaticResource
+      还是嵌套 UserControl 的解析，对 App 合并字典键的查找都可能失败；
+      运行期（构造完成 / 树挂接后）一切可靠。所以窗口壳一律 code-behind 填充。
+      主体在 DesignGalleryContent（UserControl）。
+    -->
+
+</Window>

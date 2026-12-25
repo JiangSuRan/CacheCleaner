@@ -1,0 +1,111 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:CacheCleaner.Controls">
+
+    <!--
+      容器族（Astryx Card / Divider / EmptyState + 简报对话框脚注）：
+      - Card：纸面 + 1px 装饰边 + Radius.Container=12 + 内边距 12，无阴影（阴影仅浮动元素）。
+      - Divider：1px 细线行分隔。
+      - EmptyState：图标井 + 标题 17 半粗 + 说明 14 次色（≤360 宽）+ 动作区；全应用唯一可用插画处。
+    -->
+
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius.Container}" />
+        <Setter Property="Padding" Value="{StaticResource Thickness.Card}" />
+    </Style>
+
+    <!-- 交互卡片：悬停微亮，用于可选中的设置卡等 -->
+    <Style x:Key="Card.Interactive" TargetType="Border" BasedOn="{StaticResource Card}">
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- 卡片头/脚：标题 17 bold，脚注顶 1px 细线 -->
+    <Style x:Key="Card.Header" TargetType="TextBlock" BasedOn="{StaticResource TextBlock.Subtitle}">
+        <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+
+    <Style x:Key="Card.Footer" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="Padding" Value="0,12,0,0" />
+        <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+
+    <!-- 行分隔细线（Divider）：布局中直接放 Border 元素 -->
+    <Style x:Key="Divider" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Brush.Divider}" />
+        <Setter Property="Height" Value="1" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <!-- 空状态（隐式 EmptyState）：图标井可选，Content 放主按钮 -->
+    <Style TargetType="ctl:EmptyState">
+        <Setter Property="FontFamily" Value="{StaticResource FontFamily.Body}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ctl:EmptyState">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <!-- 图标井：48px 圆角方 + 20px 弱色字形 -->
+                        <Border x:Name="IconWell"
+                                Width="48" Height="48"
+                                Background="{DynamicResource Brush.NeutralSoft}"
+                                CornerRadius="{StaticResource Radius.Container}"
+                                HorizontalAlignment="Center"
+                                Margin="0,0,0,12">
+                            <TextBlock Text="{TemplateBinding Icon}"
+                                       FontFamily="{StaticResource FontFamily.Icon}"
+                                       FontSize="20"
+                                       Foreground="{DynamicResource Brush.GlyphMuted}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{TemplateBinding Title}"
+                                   HorizontalAlignment="Center"
+                                   FontSize="{StaticResource FontSize.BodyLarge}"
+                                   LineHeight="24"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <TextBlock Text="{TemplateBinding Message}"
+                                   HorizontalAlignment="Center"
+                                   FontSize="{StaticResource FontSize.Body}"
+                                   LineHeight="20"
+                                   Foreground="{DynamicResource Brush.TextSecondary}"
+                                   MaxWidth="360"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   Margin="0,4,0,0" />
+                        <ContentPresenter Margin="0,16,0,0"
+                                          HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Icon" Value="">
+                            <Setter TargetName="IconWell" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 对话框脚注按钮区：顶部 1px 细线，按钮右对齐、间距 8 -->
+    <Style x:Key="Dialog.Footer" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="Padding" Value="24,16" />
+    </Style>
+
+    <!-- 对话框正文内边距 -->
+    <Style x:Key="Dialog.Body" TargetType="Border">
+        <Setter Property="Padding" Value="24" />
+    </Style>
+
+</ResourceDictionary>

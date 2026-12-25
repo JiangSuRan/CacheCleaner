@@ -57,7 +57,11 @@ internal static class ServiceHelper
                 if (!QueryServiceStatus(svc, out var status) || status.dwCurrentState == SERVICE_STOPPED)
                     return false;
 
-                ControlService(svc, SERVICE_CONTROL_STOP, out _);
+                // 未能发起停止（多半无 SERVICE_STOP 权限）：不空等超时，也无需恢复
+                if (!ControlService(svc, SERVICE_CONTROL_STOP, out _)) return false;
+
+                // 返回值语义 =「停止由我发起，调用方须在 finally 恢复启动」；
+                // 即使等待超时（仍 STOP_PENDING）也返回 true，避免服务被留在停止态无人恢复
                 var sw = Stopwatch.StartNew();
                 while (sw.ElapsedMilliseconds < timeoutMs)
                 {
@@ -66,7 +70,7 @@ internal static class ServiceHelper
                         return true;
                     Thread.Sleep(200);
                 }
-                return false;
+                return true;
             }
             finally { CloseServiceHandle(svc); }
         }
@@ -85,7 +89,11 @@ internal static class ServiceHelper
             {
                 if (QueryServiceStatus(svc, out var status) && status.dwCurrentState == SERVICE_RUNNING)
                     return;
-                if (!StartService(svc, 0, null)) return;
+                if (!StartService(svc, 0, null))
+                {
+                    CleanLog.NoteFailure($"服务 {serviceName} 恢复启动失败（Win32 错误 {Marshal.GetLastWin32Error()}），系统按需启动机制通常会自行拉起");
+                    return;
+                }
                 var sw = Stopwatch.StartNew();
                 while (sw.ElapsedMilliseconds < timeoutMs)
                 {

@@ -1,0 +1,39 @@
+<dlg:DialogBase x:Class="CacheCleaner.Views.Dialogs.UnsavedSettingsDialog"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:dlg="clr-namespace:CacheCleaner.Views.Dialogs"
+                Title="有未保存的设置">
+    <Border Width="400" Background="{DynamicResource Brush.Surface}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Style="{DynamicResource Dialog.Body}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Dialog.Title}" Text="有未保存的设置" />
+                    <TextBlock x:Name="Summary" Style="{StaticResource Dialog.Message}" Margin="0,4,0,0"
+                               Text="离开设置页之前，要保存刚才的更改吗？" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="1" Style="{DynamicResource Dialog.Footer}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="FooterPanel" Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="CancelButton" Content="取消" Style="{DynamicResource Button.Secondary}" IsDefault="True"
+                                Margin="0,0,8,0" Click="OnCancel" />
+                        <Button x:Name="DiscardButton" Content="不保存" Style="{DynamicResource Button.Secondary}"
+                                Margin="0,0,8,0" Click="OnDiscard" />
+                        <Button x:Name="SaveButton" Content="保存" Style="{DynamicResource Button.Primary}" Click="OnSave" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+        </Grid>
+    </Border>
+</dlg:DialogBase>

@@ -1,0 +1,79 @@
+<dlg:DialogBase x:Class="CacheCleaner.Views.Dialogs.GuardProcessDialog"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:ctl="clr-namespace:CacheCleaner.Controls"
+                xmlns:dlg="clr-namespace:CacheCleaner.Views.Dialogs"
+                Title="有程序正在占用要清理的位置">
+    <Border Width="640" Background="{DynamicResource Brush.Surface}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Style="{DynamicResource Dialog.Body}">
+                <ScrollViewer x:Name="BodyScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+
+                        <TextBlock Style="{StaticResource Dialog.Title}" Text="有程序正在占用要清理的位置" />
+                        <TextBlock x:Name="Summary" Style="{StaticResource Dialog.Message}" Margin="0,4,0,0" />
+
+                        <Border Style="{DynamicResource Divider}" Margin="0,16,0,0" />
+                        <ItemsControl x:Name="GuardList" ItemContainerStyle="{StaticResource Dialog.ItemContainer}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Dialog.TableRow}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Text="{x:Static ctl:Icons.Shield}" FontFamily="{DynamicResource FontFamily.Icon}"
+                                                       FontSize="14" Foreground="{DynamicResource Brush.GlyphMuted}"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding ProcessName}" Style="{DynamicResource TextBlock.BodyStrong}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" Style="{StaticResource Dialog.Size}"
+                                                       VerticalAlignment="Center" Margin="16,0,0,0" />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detail}"
+                                                       Style="{DynamicResource TextBlock.Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Style="{DynamicResource Divider}" />
+
+                        <TextBlock Style="{DynamicResource TextBlock.Caption}" TextWrapping="Wrap" Margin="0,12,0,0"
+                                   Text="关闭程序会直接结束它们的进程，程序里没保存的内容可能丢失。" />
+
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <Border Grid.Row="1" Style="{DynamicResource Dialog.Footer}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{DynamicResource TextBlock.Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Margin="0,0,16,0" Text="被跳过的项目原样保留" />
+                    <StackPanel x:Name="FooterPanel" Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="CancelButton" Content="取消" Style="{DynamicResource Button.Secondary}"
+                                Margin="0,0,8,0" Click="OnCancel" />
+                        <Button x:Name="SkipButton" Content="跳过相关项，继续" Style="{DynamicResource Button.Primary}" IsDefault="True"
+                                Margin="0,0,8,0" Click="OnSkip" />
+                        <Button x:Name="CloseButton" Content="关闭程序并清理" Style="{DynamicResource Button.DangerOutline}" Click="OnClose" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+        </Grid>
+    </Border>
+</dlg:DialogBase>

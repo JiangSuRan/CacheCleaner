@@ -23,3 +23,9 @@ _tmp/
 .toolchains/
 tests/Performance/rust-scan/target/
 publish-performance/
+
+## Claude Code 本地设置（含密钥，不入库）
+.claude/
+
+## Claude Code 本地设置（含密钥，不入库）
+.claude/

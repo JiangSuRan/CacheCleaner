@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
@@ -200,12 +201,36 @@ internal static class DuplicateFileScanner
     {
         if (!File.Exists(filePath)) return false;
         if (PathProtection.IsProtectedOrLinked(filePath)) return false;
-        var op = new SHFILEOPSTRUCT
+        return RunOnSta(() =>
         {
-            wFunc = FO_DELETE,
-            pFrom = filePath + "\0\0",
-            fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
-        };
-        return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
+            var op = new SHFILEOPSTRUCT
+            {
+                wFunc = FO_DELETE,
+                pFrom = filePath + "\0\0",
+                fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+            };
+            return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
+        });
+    }
+
+    /// <summary>
+    /// Shell 的删除/回收站调用在 MTA 线程上行为不可靠（可能不进回收站而直接删除），
+    /// 清理引擎跑在线程池上，所以为它临时起一个 STA 线程；调用方已是 STA 则直接执行。
+    /// </summary>
+    internal static T RunOnSta<T>(Func<T> action)
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA) return action();
+        T result = default!;
+        ExceptionDispatchInfo? error = null;
+        var thread = new Thread(() =>
+        {
+            try { result = action(); }
+            catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        error?.Throw();
+        return result;
     }
 }

@@ -12,7 +12,9 @@ public static class CleanLog
     private static readonly object Gate = new();
     private static readonly List<string> FailureNotes = new();
 
-    internal static string LogDir => Path.Combine(
+    internal static Func<string>? LogDirOverride; // 测试注入：把审计日志重定向到临时目录
+
+    internal static string LogDir => LogDirOverride?.Invoke() ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CacheCleaner", "logs");
 
@@ -50,13 +52,25 @@ public static class CleanLog
         });
     }
 
-    /// <summary>记录单个条目的清理结果明细</summary>
+    /// <summary>记录单个条目的清理结果明细：零值计数不输出；命令式执行用「已执行」而非「删除」</summary>
     public static void LogCleanItem(string name, string path, CleanResult result)
     {
+        var parts = new List<string> { $"释放 {CacheScanner.FormatSize(result.FreedBytes)}" };
+        if (result.DeletedCount > 0) parts.Add($"删除 {result.DeletedCount}");
+        else if (result.ExecutedCount > 0) parts.Add($"已执行 {result.ExecutedCount}");
+        if (result.LockedCount > 0) parts.Add($"占用 {result.LockedCount}");
+        if (result.PermissionDeniedCount > 0) parts.Add($"权限 {result.PermissionDeniedCount}");
+        if (result.OtherFailureCount > 0) parts.Add($"其它失败 {result.OtherFailureCount}");
+        if (result.PendingRebootCount > 0) parts.Add($"待重启 {result.PendingRebootCount}");
+        if (result.SkippedCount > 0) parts.Add($"跳过 {result.SkippedCount}");
+        if (result.RebootScheduleFailedCount > 0) parts.Add($"重启删除登记失败 {result.RebootScheduleFailedCount}（需管理员）");
+        if (result.LinkedKeptCount > 0) parts.Add($"目录链接 {result.LinkedKeptCount}（未跟随，非失败）");
+        if (result.ReadOnlyDeletedCount > 0) parts.Add($"已处理只读文件 {result.ReadOnlyDeletedCount} 个");
+        if (result.ProtectedKeptCount > 0) parts.Add($"保留受保护路径 {result.ProtectedKeptCount} 个");
+        var detail = string.IsNullOrWhiteSpace(result.Detail) ? "" : " " + result.Detail;
         Write(new List<string>
         {
-            $"  [{DateTime.Now:HH:mm:ss}] {name}: 释放 {CacheScanner.FormatSize(result.FreedBytes)}，删除 {result.DeletedCount}，" +
-            $"占用 {result.LockedCount}，权限 {result.PermissionDeniedCount}，其它失败 {result.OtherFailureCount}，待重启 {result.PendingRebootCount}，跳过 {result.SkippedCount} {result.Detail}  ({path})"
+            $"  [{DateTime.Now:HH:mm:ss}] {name}: {string.Join("，", parts)}{detail}  ({path})"
         });
     }
 
@@ -80,6 +94,14 @@ public static class CleanLog
             $"  [{DateTime.Now:HH:mm:ss}] 清理汇总：文件累计 {CacheScanner.FormatSize(total.FreedBytes)}，" +
             $"C 盘可用 {CacheScanner.FormatSize(freeBefore)} -> {CacheScanner.FormatSize(freeAfter)}（净增 {CacheScanner.FormatSize(Math.Max(0, freeAfter - freeBefore))}）"
         };
+        if (total.LinkedKeptCount > 0)
+            lines.Add($"  提示：保留目录链接 {total.LinkedKeptCount} 个（重解析点，未跟随，不计入失败）");
+        if (total.FailureGroups is { Count: > 0 } groups)
+        {
+            lines.Add($"  失败分组 {groups.Count} 组（涉及 {groups.Sum(g => g.Count)} 个路径）：");
+            foreach (var g in groups)
+                lines.Add($"    [{g.KindLabel}] {g.Directory}：{g.Count} 个{(g.Samples is { Count: > 0 } s ? $"，示例 {string.Join("、", s)}" : "")}");
+        }
         if (notes.Count > 0)
         {
             lines.Add($"  失败明细 {notes.Count} 条：");

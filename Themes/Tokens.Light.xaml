@@ -1,0 +1,109 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+      浅色主题 token（移植自 Meta Astryx 设计系统 Neutral 主题）。
+      键名是与控件样式的契约：Controls.xaml 等一律用 DynamicResource 引用，
+      深色主题（Tokens.Dark.xaml）必须提供同一组键。
+      强调色取 Neutral 的"近黑墨色"：唯一实心主按钮、去向条可回收段都走它。
+      半透明叠加（SurfaceHover/SurfaceActive/Border/AccentSoft/Scrim/Divider）按
+      Astryx overlay 约定带 alpha，可复合在任意表面上。
+    -->
+
+    <!-- 表面 -->
+    <SolidColorBrush x:Key="Brush.WindowBackground" Color="#F1F1F1" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F1F1F1" />
+    <SolidColorBrush x:Key="Brush.SurfaceHover" Color="#0D000000" />
+    <SolidColorBrush x:Key="Brush.SurfaceActive" Color="#0E000000" />
+    <SolidColorBrush x:Key="Brush.Border" Color="#14000000" />
+    <SolidColorBrush x:Key="Brush.BorderStrong" Color="#D4D4D4" />
+    <SolidColorBrush x:Key="Brush.Divider" Color="#0F000000" />
+
+    <!-- 文字 -->
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="#000000" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#474747" />
+    <SolidColorBrush x:Key="Brush.TextTertiary" Color="#6A6A6A" />
+    <SolidColorBrush x:Key="Brush.TextDisabled" Color="#919191" />
+    <SolidColorBrush x:Key="Brush.TextOnAccent" Color="#FFFFFF" />
+
+    <!-- 强调色（Neutral 近黑墨色） -->
+    <Color x:Key="Color.Accent">#1B1B1B</Color>
+    <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="#2E2E2E" />
+    <SolidColorBrush x:Key="Brush.AccentPressed" Color="#111111" />
+    <SolidColorBrush x:Key="Brush.AccentSoft" Color="#0E000000" />
+    <SolidColorBrush x:Key="Brush.AccentSoftText" Color="#1B1B1B" />
+    <SolidColorBrush x:Key="Brush.FocusRing" Color="#1B1B1B" />
+
+    <!-- 状态色：X 为主色实色，XSoft 为柔和底，XText 为柔和底上的文字，XForeground 为页面表面上的文字/图形 -->
+    <Color x:Key="Color.Success">#198100</Color>
+    <SolidColorBrush x:Key="Brush.Success" Color="{StaticResource Color.Success}" />
+    <SolidColorBrush x:Key="Brush.SuccessSoft" Color="#BCE0BB" />
+    <SolidColorBrush x:Key="Brush.SuccessText" Color="#00490B" />
+    <SolidColorBrush x:Key="Brush.SuccessForeground" Color="#2F7D33" />
+    <SolidColorBrush x:Key="Brush.OnSuccess" Color="#FFFFFF" />
+
+    <Color x:Key="Color.Warning">#FFCE2F</Color>
+    <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}" />
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#FAE19E" />
+    <SolidColorBrush x:Key="Brush.WarningText" Color="#4B3900" />
+    <SolidColorBrush x:Key="Brush.WarningForeground" Color="#836700" />
+    <SolidColorBrush x:Key="Brush.OnWarning" Color="#111111" />
+
+    <Color x:Key="Color.Danger">#C9303A</Color>
+    <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
+    <SolidColorBrush x:Key="Brush.DangerSoft" Color="#FFC4BE" />
+    <SolidColorBrush x:Key="Brush.DangerText" Color="#76000C" />
+    <SolidColorBrush x:Key="Brush.DangerForeground" Color="#C0262C" />
+    <SolidColorBrush x:Key="Brush.OnDanger" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.DangerHover" Color="#BF2E37" />
+    <SolidColorBrush x:Key="Brush.DangerPressed" Color="#B02931" />
+
+    <Color x:Key="Color.Info">#0074E2</Color>
+    <SolidColorBrush x:Key="Brush.Info" Color="{StaticResource Color.Info}" />
+    <SolidColorBrush x:Key="Brush.InfoSoft" Color="#B9D7FF" />
+    <SolidColorBrush x:Key="Brush.InfoText" Color="#003978" />
+    <SolidColorBrush x:Key="Brush.InfoForeground" Color="#0067CE" />
+    <SolidColorBrush x:Key="Brush.OnInfo" Color="#FFFFFF" />
+
+    <!-- 状态柔和底的 1px 描边（InlineMessage / 状态输入框用，取自 Astryx border 色） -->
+    <SolidColorBrush x:Key="Brush.SuccessBorder" Color="#AAD4A9" />
+    <SolidColorBrush x:Key="Brush.WarningBorder" Color="#CBA73D" />
+    <SolidColorBrush x:Key="Brush.DangerBorder" Color="#FA6762" />
+    <SolidColorBrush x:Key="Brush.InfoBorder" Color="#A1CAFF" />
+
+    <!-- 中性药丸与反色层 -->
+    <SolidColorBrush x:Key="Brush.NeutralSoft" Color="#E2E2E2" />
+    <SolidColorBrush x:Key="Brush.NeutralInk" Color="#1B1B1B" />
+    <SolidColorBrush x:Key="Brush.Inverted" Color="#1B1B1B" />
+    <SolidColorBrush x:Key="Brush.OnInverted" Color="#FFFFFF" />
+
+    <!-- 半透明中性叠色：次按钮底 / 次按钮悬停 / 次按钮按下（Astryx neutral tint 与 overlay 公式） -->
+    <SolidColorBrush x:Key="Brush.NeutralSoftTint" Color="#0F000000" />
+    <SolidColorBrush x:Key="Brush.OverlayHoverStrong" Color="#26000000" />
+    <SolidColorBrush x:Key="Brush.OverlayPressedStrong" Color="#33000000" />
+
+    <!-- 其它：遮罩 / 轨道 / 弱图形 / 骨架屏 -->
+    <SolidColorBrush x:Key="Brush.Scrim" Color="#80000000" />
+    <SolidColorBrush x:Key="Brush.Track" Color="#C6C6C6" />
+    <SolidColorBrush x:Key="Brush.GlyphMuted" Color="#6A6A6A" />
+    <SolidColorBrush x:Key="Brush.Skeleton" Color="#D4D4D4" />
+
+    <!-- 数据分类色板（≥10 色，图表/树图/去向条可用） -->
+    <SolidColorBrush x:Key="Brush.DataBlue" Color="#1E81F0" />
+    <SolidColorBrush x:Key="Brush.DataOrange" Color="#D97000" />
+    <SolidColorBrush x:Key="Brush.DataPurple" Color="#9F3CB5" />
+    <SolidColorBrush x:Key="Brush.DataGreen" Color="#4A984C" />
+    <SolidColorBrush x:Key="Brush.DataPink" Color="#E25796" />
+    <SolidColorBrush x:Key="Brush.DataCyan" Color="#00859D" />
+    <SolidColorBrush x:Key="Brush.DataRed" Color="#ED5753" />
+    <SolidColorBrush x:Key="Brush.DataTeal" Color="#009986" />
+    <SolidColorBrush x:Key="Brush.DataBrown" Color="#9E5500" />
+    <SolidColorBrush x:Key="Brush.DataIndigo" Color="#7B80FA" />
+    <SolidColorBrush x:Key="Brush.DataNeutral" Color="#848484" />
+
+    <!-- 盘面去向条：已用·保留段（可回收段用 Brush.Accent，空闲段用 Brush.Track） -->
+    <SolidColorBrush x:Key="Brush.DiskUsed" Color="#848484" />
+
+</ResourceDictionary>

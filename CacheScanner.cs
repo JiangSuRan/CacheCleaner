@@ -24,6 +24,28 @@ public readonly record struct CleanResult(
     public string? Detail { get; init; }
     public IReadOnlyList<string>? LockedSamplePaths { get; init; }
 
+    /// <summary>命令式条目「已执行」次数：成功执行的命令/维护操作，不再冒充 DeletedCount</summary>
+    public int ExecutedCount { get; init; }
+
+    /// <summary>结构化计数（替代旧 Detail 文本「已处理只读文件 N 个；保留受保护路径 M 个」，聚合时相加）</summary>
+    public int ReadOnlyDeletedCount { get; init; }
+    public int ProtectedKeptCount { get; init; }
+
+    /// <summary>保留的目录重解析点个数（提示信息，不计入失败）</summary>
+    public int LinkedKeptCount { get; init; }
+
+    /// <summary>尝试登记「重启后删除」被系统拒绝的次数（常见为非管理员无法写 PendingFileRenameOperations），不与「被占用」混计</summary>
+    public int RebootScheduleFailedCount { get; init; }
+
+    /// <summary>完整的被占用文件清单（封顶 2000 条），供上层一键登记「重启后删除」</summary>
+    public IReadOnlyList<string>? LockedPaths { get; init; }
+
+    /// <summary>按目录聚合的失败分组，供日志与界面做可读汇总</summary>
+    public IReadOnlyList<FailureGroup>? FailureGroups { get; init; }
+
+    private const int MaxDetailLength = 600;
+    private const int MaxLockedPathList = 2000;
+
     public static CleanResult operator +(CleanResult a, CleanResult b)
     {
         List<string>? locked = null;
@@ -38,6 +60,16 @@ public readonly record struct CleanResult(
                     if (locked.Count < 16 && !locked.Contains(p, StringComparer.OrdinalIgnoreCase)) locked.Add(p);
         }
 
+        List<string>? lockedFull = null;
+        if (a.LockedPaths is { Count: > 0 } || b.LockedPaths is { Count: > 0 })
+        {
+            lockedFull = [];
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in (a.LockedPaths ?? []).Concat(b.LockedPaths ?? []))
+                if (lockedFull.Count < MaxLockedPathList && seen.Add(p))
+                    lockedFull.Add(p);
+        }
+
         return new(
             a.FreedBytes + b.FreedBytes,
             a.DeletedCount + b.DeletedCount,
@@ -47,9 +79,49 @@ public readonly record struct CleanResult(
             a.PendingRebootCount + b.PendingRebootCount)
         {
             SkippedCount = a.SkippedCount + b.SkippedCount,
-            Detail = string.IsNullOrEmpty(a.Detail) ? b.Detail : string.IsNullOrEmpty(b.Detail) ? a.Detail : $"{a.Detail}；{b.Detail}",
-            LockedSamplePaths = locked
+            ExecutedCount = a.ExecutedCount + b.ExecutedCount,
+            ReadOnlyDeletedCount = a.ReadOnlyDeletedCount + b.ReadOnlyDeletedCount,
+            ProtectedKeptCount = a.ProtectedKeptCount + b.ProtectedKeptCount,
+            LinkedKeptCount = a.LinkedKeptCount + b.LinkedKeptCount,
+            RebootScheduleFailedCount = a.RebootScheduleFailedCount + b.RebootScheduleFailedCount,
+            Detail = MergeDetail(a.Detail, b.Detail),
+            LockedSamplePaths = locked,
+            LockedPaths = lockedFull,
+            FailureGroups = MergeFailureGroups(a.FailureGroups, b.FailureGroups)
         };
+    }
+
+    private static string? MergeDetail(string? a, string? b)
+    {
+        if (string.IsNullOrEmpty(a)) return b;
+        if (string.IsNullOrEmpty(b)) return a;
+        if (string.Equals(a, b, StringComparison.Ordinal)) return a;
+        var merged = $"{a}；{b}";
+        return merged.Length <= MaxDetailLength ? merged : merged[..MaxDetailLength] + "…";
+    }
+
+    private static IReadOnlyList<FailureGroup>? MergeFailureGroups(IReadOnlyList<FailureGroup>? a, IReadOnlyList<FailureGroup>? b)
+    {
+        if (a is not { Count: > 0 }) return b;
+        if (b is not { Count: > 0 }) return a;
+        var order = new List<(FailureKind Kind, string Directory)>();
+        var counts = new Dictionary<(FailureKind, string), int>();
+        var samples = new Dictionary<(FailureKind, string), List<string>>();
+        foreach (var group in a.Concat(b))
+        {
+            var key = (group.Kind, group.Directory);
+            if (!samples.TryGetValue(key, out var list))
+            {
+                counts[key] = 0;
+                samples[key] = list = [];
+                order.Add(key);
+            }
+            counts[key] += group.Count;
+            foreach (var s in group.Samples)
+                if (list.Count < 3 && !list.Contains(s, StringComparer.OrdinalIgnoreCase))
+                    list.Add(s);
+        }
+        return order.Select(k => new FailureGroup(k.Kind, k.Directory, counts[k], samples[k].ToArray())).ToArray();
     }
 }
 
@@ -74,7 +146,8 @@ public class CacheItem
     public bool Exists { get; set; }
     public bool Checked { get; set; }
     public RiskLevel Risk { get; set; } = RiskLevel.Safe;
-    public bool SizeIncomplete => CacheScanner.IncompleteSizes.ContainsKey(Path);
+    public bool SizeIncompleteOverride { get; set; }
+    public bool SizeIncomplete => SizeIncompleteOverride || CacheScanner.IncompleteSizes.ContainsKey(Path);
     public List<string>? GuardProcesses { get; set; }
     public bool AllowCrossDrive { get; set; }
     public bool NeverAutoCheck { get; set; }
@@ -159,11 +232,18 @@ public static class CacheScanner
 
     public static List<CacheItem> ScanAll(
         IProgress<(int current, int total, string name)>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<CacheItem>? onItem = null)
     {
         ScanToken.Value = cancellationToken;
         IncompleteSizes.Clear();
+        // 每条规则量完就回调一次，界面逐条上屏；整轮扫完再一次性显示会让首屏空白一两分钟，像卡死
         var items = new List<CacheItem>();
+        void Emit(CacheItem item) { items.Add(item); onItem?.Report(item); }
+        // Windows.old 常常几十万文件、要十几到几十秒：一开始就丢到后台量，轮到这条规则时直接取结果
+        Task<(long Bytes, bool Complete)>? remnantTask = null;
+        if (UpgradeRemnantRoots().Any(Directory.Exists))
+            remnantTask = Task.Run(() => MeasureUpgradeRemnants(UpgradeRemnantRoots(), cancellationToken), cancellationToken);
         var ctx = new ScanContext();
         var condaCandidates = GetCondaPkgsCandidates();
         int total = CleaningRules.All.Count + condaCandidates.Count;
@@ -219,25 +299,22 @@ public static class CacheScanner
                         }
                         case "Windows 升级残留":
                         {
-                            long remnantBytes = 0;
-                            foreach (var remnant in new[]
-                                     {
-                                         Path.Combine(SysRoot, "Windows.old"),
-                                         Path.Combine(SysRoot, "$GetCurrent"),
-                                         Path.Combine(SysRoot, "ESD")
-                                     })
-                            {
-                                cancellationToken.ThrowIfCancellationRequested();
-                                if (Directory.Exists(remnant)) remnantBytes += SumFiles(remnant);
-                            }
-                            item.Path = "（命令式清理）";
+                            // 系统盘根的升级残留（$WINDOWS.~BT 常达数十 GB）必须实测，不能显示 0 B 盲区；
+                            // 不可读（如需管理员）时标 SizeIncomplete，让上层提示统计不完整
+                            var roots = UpgradeRemnantRoots().ToList();
+                            var (remnantBytes, remnantComplete) = remnantTask is not null
+                                ? remnantTask.GetAwaiter().GetResult()
+                                : MeasureUpgradeRemnants(roots, cancellationToken);
+                            LastUpgradeRemnantBytes = remnantBytes;
+                            item.Path = string.Join(" · ", roots.Where(Directory.Exists).Select(path => path.TrimEnd('\\')));
                             item.Exists = remnantBytes > 0;
                             item.SizeBytes = remnantBytes;
+                            item.SizeIncompleteOverride = !remnantComplete;
                             break;
                         }
                     }
 
-                    items.Add(item);
+                    Emit(item);
                     continue;
                 }
 
@@ -249,7 +326,7 @@ public static class CacheScanner
                 {
                     if (rule.Clean != "reportOnly" && PathProtection.IsProtectedOrLinked(resolved))
                     {
-                        items.Add(item);
+                        Emit(item);
                         continue;
                     }
 
@@ -304,11 +381,11 @@ public static class CacheScanner
                 item.Path = "";
             }
 
-            items.Add(item);
+            Emit(item);
         }
 
         ScanDiagnostics.NextStage("ScanCondaPkgs");
-        ScanCondaPkgs(items, condaCandidates, progress, ref current, ref total, cancellationToken);
+        ScanCondaPkgs(items, condaCandidates, progress, ref current, ref total, cancellationToken, onItem);
 
         ScanDiagnostics.NextStage("ScanUpdaterCaches");
         ScanUpdaterCaches(items, ctx, progress, ref current, ref total, cancellationToken);
@@ -345,6 +422,7 @@ public static class CacheScanner
 
         ScanDiagnostics.NextStage("ScanCodexOldVersions");
         ScanCodexOldVersions(items, ctx, progress, ref current, ref total, cancellationToken);
+        ScanClaudeCodeOldVersions(items, ctx, progress, ref current, ref total);
 
         ScanDiagnostics.NextStage("ScanGeminiOldVersions");
         ScanGeminiOldVersions(items, ctx, progress, ref current, ref total, cancellationToken);
@@ -476,7 +554,8 @@ public static class CacheScanner
         IProgress<(int current, int total, string name)>? progress,
         ref int current,
         ref int total,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProgress<CacheItem>? onItem)
     {
         int found = 0;
         foreach (var condaPath in candidates)
@@ -491,7 +570,7 @@ public static class CacheScanner
             found++;
             string itemName = found == 1 ? "Conda 包缓存" : $"Conda 包缓存 ({Path.GetFileName(Path.GetDirectoryName(condaPath))})";
             progress?.Report((current, total, itemName));
-            items.Add(new CacheItem
+            var condaItem = new CacheItem
             {
                 Name = itemName,
                 Category = "开发与AI",
@@ -501,7 +580,9 @@ public static class CacheScanner
                 Exists = true,
                 SizeBytes = size,
                 AllowCrossDrive = true
-            });
+            };
+            items.Add(condaItem);
+            onItem?.Report(condaItem);
         }
     }
 
@@ -653,11 +734,19 @@ public static class CacheScanner
         if (item.Name == "Windows 升级残留")
             return CleanUpgradeRemnants(progress, cancellationToken);
 
+        // WinSxS 走 DISM 官方维护入口而非普通目录删除：精确匹配系统 WinSxS 根时在目录级路径校验之前分发，
+        // 否则会被 PathSafety 的 CriticalExactOrSubtreeDeny 永远拦截（其它路径不受影响，校验规则本身不变宽）
+        if (item.Name == "Windows 组件存储 (WinSxS)" && IsWinSxsRootPath(item.Path))
+            return RunComponentCleanup(item, progress, cancellationToken);
+
         if (item.Name == "遗留性能追踪会话")
             return CleanLeftoverTraces(cancellationToken);
 
         if (item.Name == "散落临时文件")
             return CleanOrphanTempFiles(cancellationToken);
+
+        if (item.Name.StartsWith("[空间分析] ", StringComparison.Ordinal))
+            return AdHocCleaner.CleanItem(item, progress, cancellationToken);
 
         if (item.Name.StartsWith("[项目] ", StringComparison.Ordinal))
         {
@@ -677,7 +766,10 @@ public static class CacheScanner
         if (item.Name.StartsWith("UWP ", StringComparison.Ordinal))
             return CleanUwpCacheFamily(item, cancellationToken);
 
-        if (item.Name.StartsWith("Codex", StringComparison.Ordinal) && item.Name.EndsWith(" 旧版本", StringComparison.Ordinal))
+        if (item.RuleCleanMode == "keepNewestVersionFiles")
+            return CleanKeepNewestFiles(item.Path, cancellationToken);
+        if ((item.Name.StartsWith("Codex", StringComparison.Ordinal) && item.Name.EndsWith(" 旧版本", StringComparison.Ordinal))
+            || item.Name == "Claude Code 旧版本")
             return CleanKeepNewest(item.Path, cancellationToken);
 
         if (item.Name == "Gemini 桌面 旧版本" || item.RuleCleanMode == "keepNewestSemver")
@@ -686,6 +778,11 @@ public static class CacheScanner
         if (!item.Exists || string.IsNullOrEmpty(item.Path) ||
             (!Directory.Exists(item.Path) && !File.Exists(item.Path)))
             return default;
+
+        // 普通路径条目扫描时统计完整且为 0 B：遍历清理是徒劳的 I/O，直接诚实标记「无需处理」
+        // （命令式条目、具名特例、reportOnly 已在上方提前返回；统计不完整的仍照常清理）
+        if (item.Exists && item.SizeBytes == 0 && !item.SizeIncomplete && item.Name != "Windows 组件存储 (WinSxS)")
+            return new CleanResult { SkippedCount = 1, Detail = "扫描时为空，无需处理" };
 
         if (!PathSafety.IsSafeToClean(item.Path, item.AllowCrossDrive))
         {
@@ -720,7 +817,7 @@ public static class CacheScanner
             if (DryRun)
             {
                 progress?.Report($"预览模式：跳过执行 {rule.Command}");
-                return new CleanResult(0, 1, 0, 0, 0, 0);
+                return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
             }
 
             long before = Directory.Exists(item.Path) ? SumFiles(item.Path) : 0;
@@ -739,7 +836,7 @@ public static class CacheScanner
                 freed = Math.Max(0, before - after);
                 item.SizeBytes = after;
             }
-            return new CleanResult(freed, 1, 0, 0, 0, 0);
+            return new CleanResult(freed, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
         }
 
         CleanResult result = item.Name switch
@@ -781,7 +878,7 @@ public static class CacheScanner
     private static CleanResult CleanPipCache(CacheItem item, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         long sizeBefore = item.SizeBytes;
-        if (DryRun) return new CleanResult(sizeBefore, 1, 0, 0, 0, 0);
+        if (DryRun) return new CleanResult(sizeBefore, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
         try
         {
             progress?.Report("正在执行 pip cache purge...");
@@ -797,7 +894,7 @@ public static class CacheScanner
         }
 
         long freed = Math.Max(0, sizeBefore - SumFiles(item.Path));
-        return new CleanResult(freed, 1, 0, 0, 0, 0);
+        return new CleanResult(freed, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
     }
 
     private static CleanResult CleanTempFiles(string path, CancellationToken cancellationToken) =>
@@ -822,9 +919,15 @@ public static class CacheScanner
         {
             if ((ex.HResult & 0xffff) is not (32 or 33))
                 return new CleanResult(0, 0, 0, 0, 1, 0) { Detail = ex.Message };
-            if (!DryRun && AppSettings.EnableRebootDelete && ScheduleDeleteOnReboot(filePath))
+            bool canSchedule = !DryRun && AppSettings.EnableRebootDelete;
+            if (canSchedule && ScheduleDeleteOnReboot(filePath))
                 return new CleanResult(0, 0, 0, 0, 0, 1);
-            return new CleanResult(0, 0, 1, 0, 0, 0) { LockedSamplePaths = [filePath] };
+            return new CleanResult(0, 0, 1, 0, 0, 0)
+            {
+                RebootScheduleFailedCount = canSchedule ? 1 : 0,
+                LockedSamplePaths = [filePath],
+                LockedPaths = [filePath]
+            };
         }
         catch (UnauthorizedAccessException) { return new CleanResult(0, 0, 0, 1, 0, 0); }
         catch (OperationCanceledException) { throw; }
@@ -1226,6 +1329,66 @@ public static class CacheScanner
         catch (Exception ex) { Debug.WriteLine($"扫描旧版本目录失败 {dirPath}: {ex.Message}"); }
     }
 
+    /// <summary>Claude Code 的版本是单文件可执行程序（versions\2.1.355），按版本号保留最新、清理旧版本文件。</summary>
+    private static void ScanClaudeCodeOldVersions(
+        List<CacheItem> items,
+        ScanContext ctx,
+        IProgress<(int current, int total, string name)>? progress,
+        ref int current,
+        ref int total)
+    {
+        var root = Path.Combine(ctx.UserProfile, @".local\share\claude\versions");
+        if (!Directory.Exists(root) || AppSettings.IsExcluded(root)) return;
+        try
+        {
+            var versions = new DirectoryInfo(root).GetFiles()
+                .Select(f => (File: f, Ver: Version.TryParse(f.Name, out var v) ? v : null))
+                .Where(t => t.Ver != null)
+                .OrderByDescending(t => t.Ver)
+                .ToList();
+            if (versions.Count <= 1) return;
+            long oldSize = versions.Skip(1).Sum(t => t.File.Length);
+            if (oldSize < MinProfileCacheSize) return;
+            total++;
+            current++;
+            progress?.Report((current, total, "Claude Code 旧版本"));
+            items.Add(new CacheItem
+            {
+                Name = "Claude Code 旧版本",
+                Category = "开发与AI",
+                Path = root,
+                Desc = $"自更新遗留的 {versions.Count - 1} 个旧版本可执行文件（按版本号保留最新），清理后不影响使用",
+                Risk = RiskLevel.Safe,
+                Exists = true,
+                SizeBytes = oldSize,
+                RuleCleanMode = "keepNewestVersionFiles"
+            });
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { Debug.WriteLine($"扫描 Claude Code 旧版本失败: {ex.Message}"); }
+    }
+
+    private static CleanResult CleanKeepNewestFiles(string dirPath, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(dirPath)) return default;
+        CleanResult total = default;
+        try
+        {
+            var files = new DirectoryInfo(dirPath).GetFiles()
+                .Select(f => (File: f, Ver: Version.TryParse(f.Name, out var v) ? v : null))
+                .Where(t => t.Ver != null)
+                .OrderByDescending(t => t.Ver)
+                .ToList();
+            foreach (var (file, _) in files.Skip(1))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                total += CleanSingleFile(file.FullName);
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        return total;
+    }
+
     private static CleanResult CleanKeepNewest(string dirPath, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(dirPath)) return default;
@@ -1348,7 +1511,7 @@ public static class CacheScanner
 
     private static CleanResult CleanDeliveryOptimizationCache(CacheItem item, IProgress<string>? progress, CancellationToken cancellationToken)
     {
-        if (DryRun) return new CleanResult(item.SizeBytes, 1, 0, 0, 0, 0);
+        if (DryRun) return new CleanResult(item.SizeBytes, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
         long before = SumFiles(item.Path);
         progress?.Report("正在执行 Delete-DeliveryOptimizationCache ...");
         bool ok = RunCommand("powershell", "-NoProfile -Command \"Delete-DeliveryOptimizationCache -Force\"", 120_000, cancellationToken, progress);
@@ -1356,19 +1519,65 @@ public static class CacheScanner
 
         long after = SumFiles(item.Path);
         item.SizeBytes = Math.Max(0, after);
-        return new CleanResult(Math.Max(0, before - after), 1, 0, 0, 0, 0);
+        return new CleanResult(Math.Max(0, before - after), 0, 0, 0, 0, 0) { ExecutedCount = 1 };
     }
+
+    /// <summary>扫描时实测的升级残留体积；预览清理按它计入「预计释放」，不重新遍历几十万文件。</summary>
+    internal static long LastUpgradeRemnantBytes;
 
     private static CleanResult CleanUpgradeRemnants(IProgress<string>? progress, CancellationToken cancellationToken)
     {
         if (DryRun)
         {
-            progress?.Report("预览模式：跳过执行 cleanmgr /autoclean");
-            return new CleanResult(0, 1, 0, 0, 0, 0);
+            progress?.Report("预览模式：跳过清理 Windows 升级残留");
+            return new CleanResult(LastUpgradeRemnantBytes, 0, 0, 0, 0, 0) { ExecutedCount = 1, Detail = "预览模式：跳过清理 Windows 升级残留" };
         }
-        progress?.Report("正在执行 cleanmgr /autoclean（系统磁盘清理，可能需要数分钟）...");
-        bool ok = RunCommand("cleanmgr", "/autoclean", 1_800_000, cancellationToken, progress);
-        return new CleanResult(0, ok ? 1 : 0, 0, 0, ok ? 0 : 1, 0);
+
+        progress?.Report("正在清理 Windows 升级残留（Windows.old / $WINDOWS.~BT 等）...");
+        long before = MeasureUpgradeRemnants(UpgradeRemnantRoots(), cancellationToken).Bytes;
+        CleanResult total = default;
+        foreach (var root in UpgradeRemnantRoots())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Directory.Exists(root) || PathProtection.IsProtectedOrLinked(root)) continue;
+            // 直接逐文件删除：这些目录都在系统盘根下、Administrators 有完全/修改权限，
+            // 不再依赖可能跑几分钟且结果不透明的 cleanmgr；被占用的文件按清理结果如实计数
+            total += FileCleaner.Clean(root, "*", true, null, true, cancellationToken, progress);
+            try
+            {
+                if (Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())
+                    Directory.Delete(root, false);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        long after = MeasureUpgradeRemnants(UpgradeRemnantRoots(), cancellationToken).Bytes;
+        long released = Math.Max(0, before - after);
+        if (released == 0 && before > 0)
+        {
+            // 直接删除一个文件也没删掉时退回系统磁盘清理
+            progress?.Report("直接清理未释放空间，改为执行 cleanmgr /autoclean（可能需要数分钟）...");
+            var (ok, output) = RunExternalCommand("cleanmgr", "/autoclean", 1_800_000, cancellationToken, progress);
+            if (!ok)
+            {
+                string detail = $"cleanmgr /autoclean 执行失败: {Truncate(output.Trim(), 120)}";
+                CleanLog.NoteFailure(detail);
+                return new CleanResult(0, 0, 0, 0, 1, 0) { Detail = detail };
+            }
+            after = MeasureUpgradeRemnants(UpgradeRemnantRoots(), cancellationToken).Bytes;
+            released = Math.Max(0, before - after);
+            total = total with { FreedBytes = released, Detail = released > 0 ? "已通过系统磁盘清理释放升级残留" : "系统磁盘清理已执行但未释放空间" };
+            return total;
+        }
+
+        return total with
+        {
+            FreedBytes = released,
+            Detail = released > 0
+                ? $"已释放升级残留 {FormatSize(released)}" + (after > 0 ? $"，剩余 {FormatSize(after)} 被占用或受保护" : "")
+                : "没有可释放的升级残留"
+        };
     }
 
     private static (long UsedBytes, bool Ok) QueryShadowStorageUsed()
@@ -1422,7 +1631,7 @@ public static class CacheScanner
         if (DryRun)
         {
             progress?.Report("预览模式：跳过执行 vssadmin");
-            return new CleanResult(item.SizeBytes, 1, 0, 0, 0, 0);
+            return new CleanResult(item.SizeBytes, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
         }
         progress?.Report("正在重置卷影副本存储上限（3GB）...");
         var (ok, output) = RunCommandOutput("vssadmin",
@@ -1436,7 +1645,55 @@ public static class CacheScanner
         long before = item.SizeBytes;
         var (after, qOk) = QueryShadowStorageUsed();
         item.SizeBytes = qOk ? after : 0;
-        return new CleanResult(Math.Max(0, before - item.SizeBytes), 1, 0, 0, 0, 0);
+        return new CleanResult(Math.Max(0, before - item.SizeBytes), 0, 0, 0, 0, 0) { ExecutedCount = 1 };
+    }
+
+    /// <summary>系统盘根下官方承认的升级残留目录（存在才测）</summary>
+    internal static readonly string[] UpgradeRemnantNames =
+        ["$WINDOWS.~BT", "$WINDOWS.~WS", "Windows.old", "$GetCurrent", "ESD"];
+
+    internal static IEnumerable<string> UpgradeRemnantRoots() =>
+        UpgradeRemnantNames.Select(n => Path.Combine(SysRoot, n));
+
+    internal static (long Bytes, bool Complete) MeasureUpgradeRemnants(IEnumerable<string> roots, CancellationToken cancellationToken)
+    {
+        long bytes = 0;
+        bool complete = true;
+        foreach (var root in roots)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Directory.Exists(root)) continue;
+            // Windows.old 动辄几十万文件，单线程逐文件量要一两分钟；多线程遍历只读元数据，口径不变
+            var measured = FileCleaner.MeasureTreeParallel(root, cancellationToken);
+            bytes += measured.Bytes;
+            complete &= measured.Complete;
+        }
+        return (bytes, complete);
+    }
+
+    /// <summary>
+    /// internal 命令注入缝：回归测试替换为假实现，验证 DISM/cleanmgr/schtasks 的分发与兜底逻辑；
+    /// 正式路径（null）走 CommandRunner，真实命令只由用户在应用里触发。
+    /// </summary>
+    internal static Func<string, string, int, CancellationToken, (bool Ok, string Output)>? TestCommandHook;
+
+    private static (bool Ok, string Output) RunExternalCommand(string fileName, string arguments, int timeoutMs,
+        CancellationToken cancellationToken, IProgress<string>? progress, Action<string>? onOutputLine = null) =>
+        TestCommandHook is { } hook
+            ? hook(fileName, arguments, timeoutMs, cancellationToken)
+            : CommandRunner.RunStreaming(fileName, arguments, timeoutMs, cancellationToken, progress, onOutputLine);
+
+    /// <summary>仅当路径精确等于「系统目录\Windows\WinSxS」（大小写不敏感）时为真；子目录与仿冒路径一律不放宽</summary>
+    internal static bool IsWinSxsRootPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            var full = Path.GetFullPath(path).TrimEnd('\\');
+            var windowsDir = Path.TrimEndingDirectorySeparator(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+            return full.Equals(Path.Combine(windowsDir, "WinSxS"), StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
     }
 
     private static CleanResult RunComponentCleanup(CacheItem item, IProgress<string>? progress, CancellationToken cancellationToken)
@@ -1444,12 +1701,12 @@ public static class CacheScanner
         if (DryRun)
         {
             progress?.Report("预览模式：跳过执行 DISM 组件清理");
-            return new CleanResult(0, 1, 0, 0, 0, 0);
+            return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1, Detail = "预览模式：跳过执行 DISM 组件清理" };
         }
         progress?.Report("正在执行 DISM 组件清理（上限 20 分钟，可随时取消）...");
         cancellationToken.ThrowIfCancellationRequested();
 
-        var result = CommandRunner.RunStreaming(
+        var result = RunExternalCommand(
             "Dism.exe",
             "/Online /Cleanup-Image /StartComponentCleanup",
             1_200_000,
@@ -1464,17 +1721,32 @@ public static class CacheScanner
 
         if (!result.Ok)
         {
-            string detail = result.Output.Contains("0x80070005", StringComparison.OrdinalIgnoreCase)
+            bool accessDenied = result.Output.Contains("0x80070005", StringComparison.OrdinalIgnoreCase)
                 || result.Output.Contains("拒绝访问", StringComparison.Ordinal)
-                || result.Output.Contains("Access is denied", StringComparison.OrdinalIgnoreCase)
-                ? "DISM 返回 0x80070005（系统组件存储权限受限，建议改用系统「设置 → 存储感知」清理）"
-                : Truncate(result.Output.Trim(), 140);
+                || result.Output.Contains("Access is denied", StringComparison.OrdinalIgnoreCase);
+            if (accessDenied)
+            {
+                // 本机构建上 DISM 恒报 0x80070005：追加官方计划任务兜底（同一维护机制，由系统在后台执行）
+                progress?.Report("DISM 被系统拒绝，尝试触发官方维护任务 StartComponentCleanup ...");
+                var scheduled = RunExternalCommand("schtasks",
+                    "/Run /TN \"\\Microsoft\\Windows\\Servicing\\StartComponentCleanup\"",
+                    30_000, cancellationToken, progress);
+                if (scheduled.Ok)
+                {
+                    const string fallbackDetail = "DISM 权限受限（0x80070005），已触发系统维护任务，组件存储将在后台由 Windows 维护计划清理；释放量未知，完成时间以后台任务为准";
+                    return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1, Detail = fallbackDetail };
+                }
+                const string deniedDetail = "DISM 返回 0x80070005（系统组件存储权限受限），维护任务 StartComponentCleanup 也触发失败；建议改用系统「设置 → 系统 → 存储」的清理建议";
+                CleanLog.NoteFailure($"DISM 组件清理失败: {deniedDetail}");
+                return new CleanResult(0, 0, 0, 0, 1, 0) { Detail = deniedDetail };
+            }
+            string detail = Truncate(result.Output.Trim(), 140);
             CleanLog.NoteFailure($"DISM 组件清理失败: {detail}");
             return new CleanResult(0, 0, 0, 0, 1, 0) { Detail = detail };
         }
 
         item.SizeBytes = 0;
-        return new CleanResult(0, 1, 0, 0, 0, 0) { Detail = "DISM 组件存储清理完成" };
+        return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1, Detail = "DISM 组件存储清理完成（组件存储由系统维护，实际释放量以系统统计为准）" };
     }
 
     public static List<CacheItem> ScanAutoDiscovered(
@@ -1725,9 +1997,9 @@ public static class CacheScanner
 
     private static CleanResult CleanLeftoverTraces(CancellationToken cancellationToken)
     {
-        if (DryRun) return new CleanResult(0, QueryLeftoverTraceSessions(cancellationToken).Count, 0, 0, 0, 0);
+        if (DryRun) return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = QueryLeftoverTraceSessions(cancellationToken).Count };
         var sessions = QueryLeftoverTraceSessions(cancellationToken);
-        if (sessions.Count == 0) return new CleanResult(0, 1, 0, 0, 0, 0);
+        if (sessions.Count == 0) return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
 
         int stopped = 0, failed = 0;
         foreach (var session in sessions)
@@ -1736,7 +2008,7 @@ public static class CacheScanner
             if (RunCommand("logman", $"stop \"{session}\" -ets", 30_000, cancellationToken)) stopped++;
             else failed++;
         }
-        return new CleanResult(0, stopped, 0, 0, failed, 0);
+        return new CleanResult(0, 0, 0, 0, failed, 0) { ExecutedCount = stopped };
     }
 
     private static readonly string[] OrphanTempPatterns = ["~$*", "~wr*.tmp", "ppt*.tmp", "Thumbs.db", ".DS_Store"];
@@ -1966,7 +2238,7 @@ public static class CacheScanner
         if (DryRun)
         {
             progress?.Report("预览模式：跳过执行 docker system prune");
-            return new CleanResult(0, 1, 0, 0, 0, 0);
+            return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
         }
 
         var (_, beforeDf) = RunCommandOutput("docker", "system df", 20_000, cancellationToken);
@@ -1978,7 +2250,7 @@ public static class CacheScanner
 
         var (_, afterDf) = RunCommandOutput("docker", "system df", 20_000, cancellationToken);
         long afterBytes = ParseDockerReclaimable(afterDf);
-        return new CleanResult(Math.Max(0, beforeBytes - afterBytes), 1, 0, 0, 0, 0);
+        return new CleanResult(Math.Max(0, beforeBytes - afterBytes), 0, 0, 0, 0, 0) { ExecutedCount = 1 };
     }
 
     private static CleanResult CleanWslVhdx(IProgress<string>? progress, CancellationToken cancellationToken)
@@ -1986,7 +2258,7 @@ public static class CacheScanner
         if (DryRun)
         {
             progress?.Report("预览模式：跳过 vhdx 压缩（实际执行需先关闭 WSL/Docker）");
-            return new CleanResult(0, 1, 0, 0, 0, 0);
+            return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
         }
 
         var files = CollectVhdxFiles(cancellationToken);
@@ -2025,7 +2297,7 @@ public static class CacheScanner
             try { if (File.Exists(scriptPath)) File.Delete(scriptPath); } catch { }
         }
 
-        return new CleanResult(Math.Max(0, before - SizeSum()), 1, 0, 0, 0, 0);
+        return new CleanResult(Math.Max(0, before - SizeSum()), 0, 0, 0, 0, 0) { ExecutedCount = 1 };
     }
 
     private static void ScanUnknownAgentHomes(
@@ -2241,9 +2513,9 @@ public static class CacheScanner
 
     private static CleanResult FlushDnsCache(CancellationToken cancellationToken)
     {
-        if (DryRun) return new CleanResult(0, 1, 0, 0, 0, 0);
+        if (DryRun) return new CleanResult(0, 0, 0, 0, 0, 0) { ExecutedCount = 1 };
         bool ok = RunCommand("ipconfig", "/flushdns", 10_000, cancellationToken);
-        return new CleanResult(0, ok ? 1 : 0, 0, 0, ok ? 0 : 1, 0);
+        return new CleanResult(0, 0, 0, 0, ok ? 0 : 1, 0) { ExecutedCount = ok ? 1 : 0 };
     }
 
     private static void ScanJetBrains(

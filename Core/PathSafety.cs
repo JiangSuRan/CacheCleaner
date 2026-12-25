@@ -48,6 +48,7 @@ internal static class PathSafety
         Path.Combine(ProgramDataNorm, @"AMD"),
         Path.Combine(ProgramDataNorm, @"USOShared\Logs"),
         Path.Combine(ProgramDataNorm, @"Chocolatey\cache"),
+        Path.Combine(ProgramDataNorm, @"Thunder Network\XLLiveUD\Download"),
         Path.Combine(ProgramDataNorm, @"Anaconda3\pkgs"),
         Path.Combine(ProgramDataNorm, @"Miniconda3\pkgs")
     ];

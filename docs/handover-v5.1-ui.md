@@ -2,6 +2,74 @@
 
 > 交接日期：2026-10-03 · 当前状态：**v5.1 / v5.1.1 / v5.1.2 均已推送并发布 GitHub Release（附自包含 exe），本轮交接闭环**
 
+## v7 重做（进行中 · 2026-12-24 更新）
+
+> 当前状态：**施工中，主干未提交**（2026-12-24：旧 WinForms 界面已删除，主干只编译 WPF，版本号 7.0.0）。默认启动暂时仍是设计画廊（过渡），等阶段 2 的主窗口并入后替换为真实界面。
+
+### 已确认决定
+
+- 界面：WPF 重写界面层（零 NuGet、自包含单文件不变），旧 WinForms 界面在验收后删除；设计语言移植 Meta Astryx（Neutral 主题），浅色为主并支持深色；沿用系统字体（Astryx 的 Figtree 是 webfont）。数据字体（KPI 数字、体积、路径）按用户指定用 JetBrains Mono 字体栈（`JetBrains Mono NL, JetBrains Mono, Cascadia Mono, Consolas`，不内嵌，未安装的机器回退系统等宽字体），正文与中文仍是系统字体。
+- 清理能力四方向全做：覆盖面、清得干净、一键智能清理、空间分析转清理。语义不确定的新规则一律「注意」级且默认不勾选。
+- 架构：先立模型再换皮——`Presentation/` 下放会话模型与页面模型，视图只读模型；新增测试套件实现 `ITestSuite`、按 `--<Key>` 分发（`tests/Regression/TestSuite.cs`），不改入口。
+- 安全红线：不对 Defender 等受保护目录夺取所有权或改 ACL；回收站模式不得静默变成永久删除（先做容量预检）；不用真实清理用户数据来做验证。
+
+### 证据（本机实测，2026-12-23 / 24）
+
+- 真实清理日志 `%LOCALAPPDATA%\CacheCleaner\logs\clean-20261222.log`：扫描 215 / 清理 136 项，文件累计释放 4.55 GB，失败明细 210 条——178 条是 Defender 自有目录 Access denied，4 条 Panther 被占用，1 条 WinSxS 被 `PathSafety` 误拦，约 60 个 0 B 条目仍被遍历清理。
+- `C:\$WINDOWS.~BT` 34.8 GB、`C:\$WinREAgent` 5.07 GB，而「Windows 升级残留」条目显示 0 B（目前最大的盲区）。
+- 回收站容量可读：`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{卷GUID}\MaxCapacity`（单位 MB）。
+
+### 施工分工（隔离工作树 `_tmp/wt/<名>`，回执 `_tmp/handoffs/<名>.md`）
+
+| 代号 | 范围 | 状态 |
+|---|---|---|
+| DS | 设计系统：Tokens / Text / Controls、`Controls/` 自定义控件、设计画廊与截图 | 已集成（并入时修掉 `Window.Dialog` 一处加载即崩的缺陷，见下）；`--theme` 42 → `THEME_OK` |
+| PL | `CleanSession` 表现层 + `--session` | 已集成。主干构建 0 警告 0 错误；`--session` → `SESSION_OK` |
+| CE-space | 空间分析转清理引擎（`AdHocCleaner` / `RuleCoverage` / `SpaceInsights`）+ `--space` | 已集成（含回收站容量预检、清空目录降级）；`--space` → `SPACE_OK`，`--recycle-live` 实删未在主干重跑 |
+| CE-clean | 清理失效修复（WinSxS 误拦、失败聚合、被占用清单、命令语义）+ `--cleanfix` | 已集成。`--cleanfix` 94 PASS + 1 SKIP → `CLEANFIX_OK`。schtasks 兜底只经假命令验证，本机未真跑 |
+| CE-rules | 盲区规则 `rules.default.json`（127 → 151 条）+ `--rules` | 已集成。`--rules` 1048 PASS → `RULES_OK`；集成时调整见下 |
+| ui-models | 空间分析 / 重复文件 / 增长诊断的页面模型 + 树图算法 + `--analysis` | 已集成（只新增 5 个文件）；`--analysis` 129 → `ANALYSIS_OK` |
+| 阶段 2 | UI-A 主窗口壳 + 清理页（工作树 `ui-a`，套件 `--cleanpage`）；UI-B 三个分析页视图（`ui-b`，`--analysispage`）；UI-C 对话框服务与设置页（`ui-c`，`--settings`） | 2026-12-24 三路并发施工中；三路都只新增文件，共享文件各自动互不重叠 |
+| 阶段 3 | 集成、删旧界面、截图验收、版本 7.0.0、README、提交推送与发版 | 进行中：旧界面已删、纯 WPF 主干验证通过（见下）；`--smoke`、README、发版未做 |
+
+集成后主干验证（2026-12-24，构建 0 警告 0 错误）：`--shell` 47 → `SHELL_OK`、`--session` 207 → `SESSION_OK`、`--space` 77 + 1 SKIP → `SPACE_OK`、`--analysis` 129 → `ANALYSIS_OK`、`--cleanfix` 94 + 1 SKIP → `CLEANFIX_OK`、`--rules` 1048 → `RULES_OK`、`--theme` 42 → `THEME_OK`（并入设计系统之后重跑，七套全绿）。`--theme` 现在会做三件事：两套主题下把设计系统的 208 个资源键逐个取值并展开、对页面自带的资源做同样检查、8 轮主题切换期间反复新建并关闭内容；它按 `[AppPage]` 与 `(AppServices)` 构造自动发现已实现的页面和窗口，新增页面不需要改它。无参数回归在并入设计系统后的第一次重跑里，首条断言「大量 stdout/stderr 不堵塞进程」失败，真因见下一节。以上除 `--theme` 外全是模型层与临时目录断言，**没有任何一项经过真实清理验证**。
+
+删除旧界面后的验证（2026-12-24，证据 `_tmp/run-verify.log`，脚本 `_tmp/tools/verify.sh`）：
+
+- 删除了 `MainForm.cs`、`Theme.cs`、`GrowthDialog.cs`、`DiskUsageDialog.cs`、根目录 `Program.cs`、`theme_bg.png` 与 `UI/` 下三个对话框（都是 git 跟踪文件，历史里可恢复；副本在 `_tmp/old-ui-backup/`）。`CacheCleaner.csproj` 与 `Regression.csproj` 去掉 `UseWindowsForms`，测试入口删掉 `--ui`。
+- 构建 0 警告 0 错误；`--theme` 46 PASS → `THEME_OK rounds=8 created=24 windows=7`；`--xamlkeys` 4 PASS → `XAMLKEYS_OK files=70 keys=190 references=555`（无缺失键、设计系统字典无同名键、浅深 token 键集合一致）；无参数回归 595 PASS + 1 SKIP → `REGRESSION_OK`；`--shot` 两套主题 20 张（`_tmp/shots/trunk/`）。
+- 无参数回归首条断言的真因：我用 `dotnet Regression.dll` 启动测试，`Environment.ProcessPath` 取到的宿主是 `dotnet.exe`，自调用子进程拿不到程序集路径，直接失败。与并发负载、引擎都无关。`Program.cs` 已补上「宿主是 dotnet 时前置程序集路径」。
+- 截图里发现并修掉的两处设计系统问题：① 画廊在 `--shot` 模式下故意只显示降级占位（基于后来被推翻的归因），已删掉这个特例，`--theme` 加了一条「画廊窗口加载的是主体内容」的断言，现在两套主题的画廊截图都是真实内容；② 深色 token 里 `Brush.WarningSoft` 与 `Brush.DangerSoft` 同为 `#3DFF9890`（复制粘贴留下的），已把警告柔和底改成 `#3DEEC448`，改动后尚未重出截图。
+- 深色下选中行的说明文字在缩小后的截图里看着发暗，按像素量过之后排除：选中行说明文字与行底的对比度，浅色 4.28–4.76、深色 3.94–4.88（`--theme` 现在把量到的值逐条打印成 `CAPTION …`，并断言不低于 3）。量法是放大三倍渲染后取行底与墨色按 WCAG 公式计算，原尺寸下 12px 文字是抗锯齿混色，量不到真实墨色。
+- `tests/Regression/published-smoke.ps1` 驱动的是旧 WinForms 控件名，已失效，待用 exe 自带的 `--smoke` 重写。
+
+收尾要求（用户 2026-12-24 追加）：全部验收后提交并推送仓库、发布 GitHub 发行版，然后在本机创建桌面快捷方式（现有 `C盘缓存清理工具.lnk` 指向 `D:\tools\CacheCleaner\publish\CacheCleaner.exe`）。
+
+阶段 2 共享契约（主干 `Presentation/`）：
+
+- `Navigation/AppPage.cs`：`AppPage`（五页）、`PageMeta`、`[AppPage]`、`IAppPage`（构造函数只收 `AppServices`）、`IPageGuard`、`INavigationService` / `NavigationService`。
+- `Dialogs/IDialogService.cs`：`IDialogService`（确认清理、守卫冲突、占用解锁、排除路径、未保存设置、导入 Winapp2、关于）、`IToastService` / `ToastService`、`NullDialogService`、`SessionDialogs.Attach`。
+- `PageCatalog.cs`：`AppServices` 记录、`PageCatalog.FindPages` / `Create` / `CreateDialogService`（外壳按特性发现页面与对话框实现，不引用具体类型）。
+- `CleanSession` 新增：`AddExternal`（并入空间分析送来的条目）、`SpaceCleanMode`（默认回收站）、`IPageGuard`（扫描/清理进行中阻止离开）；`ItemOutcome.Executed`；`CleanSummary` 带 `FailureGroups` / `StillLockedPaths` / `RebootScheduleFailedCount`。
+
+集成时对子 Agent 产出的调整：
+
+- CE-clean 的 `CacheScanner.cs` 并入后重新挂回 `[空间分析] ` 两行；`cleanmgr /autoclean` 零释放时说明改为「可能是待安装更新的下载文件」。
+- 回收站调用的线程套间：旧界面在界面线程（STA）上调 `SHFileOperation`，ce-space 的实删实测也是在 `[STAThread]` 测试主线程上做的；新会话把引擎放到线程池（MTA）上，同一条路径在 MTA 上没有验证过。引擎新增 `DuplicateFileScanner.RunOnSta`，`AdHocCleaner` 的「移入回收站」与重复文件的 `MoveToRecycleBin` 都经它转到专用 STA 线程执行（`--space` 有 6 条断言覆盖线程套间、异常透传与失败保留原文件）。MTA 上究竟会不会静默变成永久删除没有复现过，这是按风险做的防护。
+- CE-rules 的 24 条规则：去掉说明里「实测 XXX MB」这类只在取证机器上成立的内容；`Office 文件缓存 (OfficeFileCache)`（可能丢未上传更改）与 `uv Python 托管解释器`（删了虚拟环境起不来）由「注意 + 可清理」改为 `reportOnly`；`Windows 用户字体缓存` 实为 Office 云字体目录与预览缓存（`FontCache\4\{Catalog,CloudFonts,PreviewFont}`，含按需下载的云字体），由 `safe` 降为 `warn` + `neverAutoCheck` + Office 守卫。
+- DS 的 `Themes/Controls/Windows.xaml`：`Window.Dialog` 里有一行 `<Setter Property="WindowStartupLocation" Value="CenterOwner" />`，样式一被请求整个进程就崩（`Setter.Property` 收到 null）。根因是 `Window.WindowStartupLocation` 根本不是依赖属性，不能出现在任何样式 Setter 里；已删除这一行，居中由 `DialogWindow` 构造函数用代码设。DS 回执里把它归因为「主题热切换崩溃」，`--theme` 的 8 轮切换压力测试证明热切换本身没有问题。
+- DS 回执里的另一条经验被推翻：页面 XAML 的 `StaticResource` 在这里不可靠的真正后果是「从未被请求过的键会把缺陷一直藏着」，所以 `--theme` 改成先把全部键取值一遍，坏键按名字报 `BROKEN`。
+- `PageCatalog.CreateDialogService` 原先取「程序集里第一个实现 `IDialogService` 的类型」，而替身 `NullDialogService` 自己也满足条件，真实的对话框实现并入后可能仍拿到替身；已改为排除替身，`--theme` 有一条断言守着。
+- 套件入口 `TestSuite.TryRun` 加了兜底：任何套件的未处理异常现在打印成 `FAIL --<key>: …` 并返回 1，而不是「Unhandled exception」加 127。
+- 新增 `--xamlkeys`（`tests/Regression/ResourceKeySuite.cs`）：扫描全部 XAML 与 code-behind，断言引用到的资源键都有定义、设计系统字典之间没有同名键、浅色与深色两张 token 表的键集合一致。`DynamicResource` 引用到不存在的键不会报错，只会静默失效，只能靠静态扫描兜底。
+
+### 集成时待办
+
+- 空间分析页模型产出的条目经 `ItemsReadyForCleaning` 交给 `CleanSession.AddExternal`，这条线要等 ui-models 并入后在界面上接通。
+- 被占用文件的「一键登记重启后删除」尚未做：数据已在 `CleanSummary.StillLockedPaths`，但登记会真实写系统重启队列，本机无法安全测试。
+- CE-rules 提出的引擎候选与存疑规则（见 `_tmp/handoffs/ce-rules.md` 第四、五节）待用户决定，其中最大的两项是 `C:\$WinREAgent`（5 GB）与 `C:\Windows\SystemTemp`（690 MB）。
+- `.claude/settings.local.json` 被 git 跟踪且含明文密钥——已提醒用户轮换并移出版本库；提交时只按文件名精确 add。
+
 ## 本次接手修复与验证
 
 ### 5.1.2 C# 性能优化（2026-10-16，已随仓库推送）

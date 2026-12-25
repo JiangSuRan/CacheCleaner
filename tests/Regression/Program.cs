@@ -14,14 +14,26 @@ class Regression
         catch (TargetInvocationException ex) { ExceptionDispatchInfo.Capture(ex.InnerException!).Throw(); throw; }
     }
     static void Assert(bool ok, string description) { if (!ok) throw new Exception(description); Console.WriteLine("PASS " + description); }
+    // 自调用要用能直接执行的宿主：经 apphost 启动时就是本程序，用 dotnet x.dll 启动时要带上程序集路径
+    static readonly string SelfHost = Environment.ProcessPath!;
+    static readonly string SelfPrefix = Path.GetFileNameWithoutExtension(SelfHost).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+        ? "\"" + Assembly.GetExecutingAssembly().Location + "\" " : "";
     static (bool Ok, string Output) Command(string argument, int timeout, CancellationToken token = default) =>
-        ((bool, string))Invoke("CommandRunner", "Run", Environment.ProcessPath!, argument, timeout, token, null!);
+        ((bool, string))Invoke("CommandRunner", "Run", SelfHost, SelfPrefix + argument, timeout, token, null!);
     static CleanResult Clean(string path, bool preview, DateTime? cutoff = null, CancellationToken token = default, IProgress<string>? progress = null)
     {
         CacheScanner.DryRun = preview;
         return (CleanResult)Invoke("FileCleaner", "Clean", path, "*", true, (object?)cutoff!, true, token, progress!);
     }
     sealed class ImmediateProgress(Action<string> action) : IProgress<string> { public void Report(string text) => action(text); }
+    sealed class TimingProgress(Action<(int current, int total, string name)> action) : IProgress<(int current, int total, string name)>
+    {
+        public void Report((int current, int total, string name) value) => action(value);
+    }
+    sealed class CallbackProgress<T>(Action<T> action) : IProgress<T>
+    {
+        public void Report(T value) => action(value);
+    }
     [STAThread] static int Main(string[] args)
     {
         if (args.Contains("--flood"))
@@ -31,10 +43,74 @@ class Regression
         }
         if (args.Contains("--sleep")) { Thread.Sleep(1800); return 0; }
         if (args.Contains("--failure")) { Console.Error.WriteLine("fixture-error"); return 3; }
-        if (args.Contains("--ui"))
+        if (args.Contains("--shot"))
         {
-            try { return TestUi(); }
+            try { return ShotRunner.Run(args); }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+        if (args.Length > 0 && args[0] == "--disk-top")
+        {
+            // 空间去向：--disk-top [根目录] [最小 MB] [最大深度]；默认整个系统盘、>=1GB、深度 4
+            var watch = Stopwatch.StartNew();
+            string topRoot = args.Length > 1 ? args[1] : Path.GetPathRoot(Environment.SystemDirectory)!;
+            long minBytes = (args.Length > 2 ? long.Parse(args[2]) : 1024) << 20;
+            int maxDepth = args.Length > 3 ? int.Parse(args[3]) : 4;
+            var scan = DiskUsageScanner.Scan(topRoot, null, CancellationToken.None);
+            Console.WriteLine($"DISK_SCAN {watch.Elapsed.TotalSeconds:F1}s");
+            var root = scan.Root;
+            long bytes(object e) => (long)e.GetType().GetProperty("Bytes")!.GetValue(e)!;
+            var rows = new List<(long Bytes, int Depth, string Path, int Unreadable)>();
+            void Walk(object entry, int depth)
+            {
+                long b = bytes(entry);
+                if (b < minBytes) return;
+                rows.Add((b, depth, (string)entry.GetType().GetProperty("Path")!.GetValue(entry)!, (int)entry.GetType().GetProperty("Unreadable")!.GetValue(entry)!));
+                if (depth >= maxDepth) return;
+                foreach (var child in (System.Collections.IEnumerable)entry.GetType().GetProperty("Children")!.GetValue(entry)!) Walk(child, depth + 1);
+            }
+            Walk(root, 0);
+            foreach (var r in rows.OrderByDescending(r => r.Bytes).Take(70))
+            {
+                string tag = r.Unreadable > 0 ? "[unreadable " + r.Unreadable + "] " : "";
+                Console.WriteLine($"DIR {r.Bytes / 1073741824.0,7:F1} GB d{r.Depth} {tag}{r.Path}");
+            }
+            var files = (System.Collections.IEnumerable)scan.GetType().GetProperty("LargestFiles")!.GetValue(scan)!;
+            foreach (var f in files.Cast<object>().Take(40))
+            {
+                Console.WriteLine($"FILE {bytes(f) / 1073741824.0,7:F2} GB {f.GetType().GetProperty("Path")!.GetValue(f)}");
+            }
+            Console.WriteLine("DISK_TOP_DONE");
+            return 0;
+        }
+        if (args.Length > 0 && args[0] == "--list-items")
+        {
+            var t = Stopwatch.StartNew();
+            var known = CacheScanner.ScanAll(null, CancellationToken.None, null);
+            var auto = CacheScanner.ScanAutoDiscovered(known, null, CancellationToken.None);
+            Console.WriteLine($"SCAN {t.Elapsed.TotalSeconds:F1}s known={known.Count} auto={auto.Count}");
+            foreach (var it in known.Concat(auto).Where(i => i.Exists).OrderByDescending(i => i.SizeBytes).Take(70))
+                Console.WriteLine($"{CacheScanner.FormatSize(it.SizeBytes),10} {it.Risk,-5} {it.Name} -> {it.Path}");
+            return 0;
+        }
+        if (args.Length > 0 && args[0] == "--scan-timing")
+        {
+            // 扫描耗时去向：逐条规则计时，列出最慢的规则与自动发现阶段的耗时
+            var marks = new List<(double At, int Current, string Name)>();
+            var t0 = Stopwatch.StartNew();
+            var progress = new TimingProgress(p => { lock (marks) marks.Add((t0.Elapsed.TotalSeconds, p.current, p.name)); });
+            var items = CacheScanner.ScanAll(progress, CancellationToken.None, null);
+            double known = t0.Elapsed.TotalSeconds;
+            Console.WriteLine($"KNOWN_RULES {known:F1}s items={items.Count}");
+            (double At, int Current, string Name) prev = (0, 0, "(start)");
+            var spans = new List<(double Sec, string Name)>();
+            foreach (var m in marks.ToArray()) { spans.Add((m.At - prev.At, $"{prev.Current,3} {prev.Name}")); prev = m; }
+            foreach (var s in spans.OrderByDescending(s => s.Sec).Take(25)) Console.WriteLine($"RULE {s.Sec,6:F1}s {s.Name}");
+            var autoProgress = new CallbackProgress<(int dirsScanned, string currentPath)>(_ => { });
+            t0.Restart();
+            var auto = CacheScanner.ScanAutoDiscovered(items, autoProgress, CancellationToken.None);
+            Console.WriteLine($"AUTO_DISCOVER {t0.Elapsed.TotalSeconds:F1}s items={auto.Count}");
+            Console.WriteLine("SCAN_TIMING_DONE");
+            return 0;
         }
         if (args.Contains("--disk-live"))
         {
@@ -46,6 +122,10 @@ class Regression
             Console.WriteLine($"DISK_SCAN_OK elapsed={watch.Elapsed.TotalSeconds:F2}s files={scan.GetType().GetProperty("Files")!.GetValue(scan)} directories={scan.GetType().GetProperty("Directories")!.GetValue(scan)}");
             return 0;
         }
+        // 其它测试套件：实现 ITestSuite 的类按 "--<Key>" 分发，新增套件只加文件不改这里
+        if (args.Length > 0 && args[0].Length > 2 && args[0].StartsWith("--", StringComparison.Ordinal)
+            && TestSuite.TryRun(args[0][2..], args, out int suiteCode))
+            return suiteCode;
         string fixtures = Path.Combine(Path.GetDirectoryName(typeof(CacheScanner).Assembly.Location)!, "regression-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixtures);
         try
@@ -382,78 +462,5 @@ class Regression
         Assert(found.Single(item=>item.Path==Path.Combine(root,"node","node_modules")).Risk==RiskLevel.Warn,"主标记大小写匹配与活跃项目分级保持一致");
         Assert(found.Single(item=>item.Path==Path.Combine(root,"python",".venv")).Risk==RiskLevel.Warn,"附加标记参与活跃度判断，近期项目保持注意级别");
         Assert(found.Single(item=>item.Path==Path.Combine(root,"dotnet-project","obj")).Risk==RiskLevel.Warn,"csproj 后缀标记参与活跃度判断");
-    }
-    static int TestUi()
-    {
-        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles();
-        var form = new MainForm { TopMost = true }; form.Show(); form.Activate();
-        for(int i=0;i<10;i++) { Application.DoEvents(); Thread.Sleep(50); }
-        object Call(string name, params object[] values) => typeof(MainForm).GetMethods(Hidden).Single(m => m.Name==name && m.DeclaringType==typeof(MainForm)).Invoke(form,values)!;
-        T Field<T>(string name) => (T)typeof(MainForm).GetField(name,Hidden)!.GetValue(form)!;
-        Call("AddCacheRow",new CacheItem { Name="未收录工具目录 (fixture)", Exists=true, SizeBytes=100 },true);
-        Call("AddCacheRow",new CacheItem { Name="[项目] fixture", Exists=true, SizeBytes=200 },true);
-        Call("SetAllChecked",true);
-        var grid=Field<DataGridView>("dgv");
-        Assert(grid.Rows[0].Cells["Checked"].Value is false && grid.Rows[0].Cells["Checked"].ReadOnly,"全选排除只读报告");
-        Assert(grid.Rows[1].Cells["Checked"].Value is true && grid.Rows[1].Tag is CacheItem { Name:"[项目] fixture" },"行保留原始清理身份");
-        Assert(grid.Columns.Contains("Result"),"处理结果独立列");
-        Assert(Field<Control>("btnTrend").ContextMenuStrip!.Items.Cast<ToolStripItem>().Any(i => i.Text == "全盘占用扫描"), "主界面提供全盘占用扫描入口");
-        Assert(Field<Control>("btnTrend").ContextMenuStrip!.Items.Cast<ToolStripItem>().Any(i => i.Text == "重复大文件查找"), "主界面提供重复大文件查找入口");
-        Assert(Field<Control>("btnGrowth").Parent != null && Field<Control>("btnGrowth").Visible, "工具栏增长诊断按钮已恢复展示");
-        Assert(form.MaximizeBox, "主窗口支持最大化与拖拽缩放");
-        Assert(Field<Control>("btnCancel").Right < Field<Control>("btnGrowth").Left
-            && Field<Control>("btnGrowth").Right < Field<Control>("btnTrend").Left, "工具栏按钮左右分组互不重叠");
-        Assert(Field<Control>("lblSection").Right < Field<Control>("_cmbCategory").Left
-            && Field<Control>("_cmbCategory").Right < Field<Control>("_txtSearch").Left
-            && Field<Control>("_txtSearch").Right < Field<Control>("_chkOnlyChecked").Left, "筛选与搜索栏控件在高 DPI 下互不重叠");
-        Call("SetState",Enum.Parse(typeof(MainForm).Assembly.GetType("CacheCleaner.UiState")!,"Cleaning"),"清理中","fixture");
-        Call("SetControlsEnabled",false);
-        Assert(!grid.Enabled && Field<Control>("btnCancel").Enabled,"清理时锁定表格并允许取消");
-        Call("SetState",Enum.Parse(typeof(MainForm).Assembly.GetType("CacheCleaner.UiState")!,"CleanCompleted"),"清理完成","fixture");
-        Call("SetControlsEnabled",true);
-        Assert(grid.Enabled && !Field<Control>("btnCancel").Enabled,"完成恢复可操作状态");
-        form.Refresh(); Application.DoEvents();
-        using(var bitmap = new Bitmap(form.Width,form.Height))
-        {
-            form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, form.Size));
-            bitmap.Save(Path.Combine(AppContext.BaseDirectory,"ui-check.png"));
-        }
-        var diskType = typeof(CacheScanner).Assembly.GetType("CacheCleaner.DiskUsageDialog")!;
-        using (var disk = (Form)Activator.CreateInstance(diskType, Hidden, null, new object[] { Array.Empty<CacheItem>() }, null)!)
-        {
-            disk.Show(form);
-            Application.DoEvents();
-            var diskGrid = (DataGridView)diskType.GetField("grid", Hidden)!.GetValue(disk)!;
-            Assert(diskGrid.ReadOnly && !diskGrid.AllowUserToDeleteRows, "全盘占用窗口全程只读");
-            Assert(disk.Controls.OfType<FlowLayoutPanel>().Single().Controls.Cast<Control>().All(c => c.Bounds.Bottom <= c.Parent!.ClientSize.Height), "全盘扫描工具栏完整显示");
-            string uiFixture = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "ui-fixture-" + Guid.NewGuid().ToString("N"))).FullName;
-            try
-            {
-                string child = Directory.CreateDirectory(Path.Combine(uiFixture, "sample-cache")).FullName;
-                File.WriteAllBytes(Path.Combine(child, "small-file"), new byte[120]);
-                File.WriteAllBytes(Path.Combine(uiFixture, "direct-file"), new byte[30]);
-                ((TextBox)diskType.GetField("root", Hidden)!.GetValue(disk)!).Text = uiFixture;
-                var scanTask = (Task)diskType.GetMethod("Scan", Hidden)!.Invoke(disk, null)!;
-                var watch = Stopwatch.StartNew();
-                while (!scanTask.IsCompleted && watch.Elapsed.TotalSeconds < 10) { Application.DoEvents(); Thread.Sleep(10); }
-                Assert(scanTask.IsCompletedSuccessfully && diskGrid.Rows.Count == 2, "窗口扫描完成显示目录与直接文件合计");
-                typeof(DataGridView).GetMethod("OnCellDoubleClick", BindingFlags.NonPublic | BindingFlags.Instance)!
-                    .Invoke(diskGrid, new object[] { new DataGridViewCellEventArgs(0, 0) });
-                Assert(diskGrid.Rows.Count == 1, "双击目录可查看下一层");
-                ((Button)diskType.GetField("up", Hidden)!.GetValue(disk)!).PerformClick();
-                Assert(diskGrid.Rows.Count == 2, "上一级恢复目录列表");
-                var filesView = (CheckBox)diskType.GetField("filesView", Hidden)!.GetValue(disk)!;
-                filesView.Checked = true;
-                Assert(diskGrid.Rows.Count == 2 && diskGrid.Rows[0].Cells["Bytes"].Value is long bytes && bytes == 120, "大文件排行按实际大小排序");
-                filesView.Checked = false;
-            }
-            finally { Directory.Delete(uiFixture, true); }
-            using var bitmap = new Bitmap(disk.Width, disk.Height);
-            disk.DrawToBitmap(bitmap, new Rectangle(Point.Empty, disk.Size));
-            bitmap.Save(Path.Combine(AppContext.BaseDirectory, "disk-ui-check.png"));
-        }
-        Console.WriteLine("UI_REGRESSION_OK");
-        // 不触发主窗体关闭时的设置保存。
-        Environment.Exit(0); return 0;
     }
 }

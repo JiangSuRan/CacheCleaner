@@ -69,6 +69,8 @@ internal static class PathProtection
         if (full.Split(Path.DirectorySeparatorChar)
             .Any(p => p.Equals("LocalHistory", StringComparison.OrdinalIgnoreCase)))
             return true;
+        // reportOnly 的用户数据目录里仍允许清理明确的浏览器/Service Worker 可再生缓存子目录
+        if (IsRegenerableCacheInsideProtected(full)) return false;
         var roots = GetProtectedRoots();
         for (int i = 0; i < roots.Length; i++)
         {
@@ -76,6 +78,33 @@ internal static class PathProtection
             if (full.Equals(root, StringComparison.OrdinalIgnoreCase)
                 || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 return true;
+        }
+        return false;
+    }
+
+    private static readonly HashSet<string> CacheDirNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CacheStorage", "Cache", "Code Cache", "GPUCache", "DawnCache", "ScriptCache"
+    };
+
+    /// <summary>
+    /// 用户数据保护根内仍被放行的缓存子目录：
+    /// WebStorage&lt;来源&gt;\CacheStorage、profile_explorer 下的 Cache/Code Cache/CacheStorage、
+    /// Service Worker\CacheStorage。只匹配这些明确的 Chromium 缓存目录名，不含 IndexedDB/Local Storage 等用户状态。
+    /// </summary>
+    private static bool IsRegenerableCacheInsideProtected(string full)
+    {
+        var parts = full.Split(Path.DirectorySeparatorChar);
+        for (int i = 1; i < parts.Length; i++)
+        {
+            if (!CacheDirNames.Contains(parts[i])) continue;
+            for (int j = 0; j < i; j++)
+            {
+                if (parts[j].Equals("WebStorage", StringComparison.OrdinalIgnoreCase)
+                    || parts[j].Equals("profile_explorer", StringComparison.OrdinalIgnoreCase)
+                    || parts[j].Equals("Service Worker", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
         }
         return false;
     }
