@@ -11,11 +11,10 @@
 
 </div>
 
-> **`main` 分支现在是 Rust + egui 的重写版，界面名叫 CleanX。**
-> 此前的 C# / .NET 10 WPF 版本（v7.0.0 及更早）完整保留在 git 历史里，源码见标签
-> [`v7.0.0`](https://github.com/JiangSuRan/CacheCleaner/tree/v7.0.0)，可执行文件见
-> [Releases](https://github.com/JiangSuRan/CacheCleaner/releases)。
-> 重写版还没有迁移 v7 的全部能力，差别见下文[「相对 v7 的差别」](#相对-v7-的差别)。
+> **`main` 分支是 Rust + egui 的重写版，界面名叫 CleanX。**
+> 此前的 C# / .NET 10 WPF 版本已停止维护并从 Releases 下架；源码保留在 git 历史里，
+> 最后一次提交见 [`2faf96c`](https://github.com/JiangSuRan/CacheCleaner/commit/2faf96c)。
+> 重写版还没有迁移旧版的全部能力，差别见下文[「相对旧版的差别」](#相对旧版的差别)。
 
 ## 简介
 
@@ -115,15 +114,16 @@ cargo test --workspace
 80 个测试，覆盖引擎、特征识别、路径安全网和规则数据兼容性。测试里的删除只作用于测试自建的临时目录；
 回收站一律用替身，测试入口拒绝执行任何外部命令。
 
-## 相对 v7 的差别
+## 相对旧版的差别
 
 **新增或加强**：规则清单之外的特征识别；清理只处理确认过的目标并在删除前复核内容；
 默认不提权运行；规则数据编译时内嵌。
 
-**尚未迁移**（需要这些能力请继续使用 [v7.0.0](https://github.com/JiangSuRan/CacheCleaner/releases/tag/v7.0.0)）：
+**尚未迁移**（旧版 C# 实现有、重写版暂时没有的能力）：
 空间分析（目录树图、下钻、大文件排行）、重复文件查找、增长诊断与基线监控、SQLite 无损压缩、
 Docker / WSL 清理与虚拟磁盘压缩、项目工程产物清理、Winapp2.ini 导入、关闭占用进程、重启后删除、
 卸载残留识别、Windows 升级残留的专门清理、系统还原点缩减（目前只报告）、未收录助手的探测器、安装包。
+需要这些能力可以自行从历史里的旧版源码构建。
 
 ## License
 
@@ -134,8 +134,9 @@ Docker / WSL 清理与虚拟磁盘压缩、项目工程产物清理、Winapp2.in
 ## English
 
 **CacheCleaner (CleanX)** is a Windows system-drive cleaner written in Rust with egui/eframe.
-The `main` branch is the Rust rewrite; the earlier C# / .NET 10 WPF implementation (v7.0.0 and before)
-lives in the git history under the `v7.0.0` tag and in [Releases](https://github.com/JiangSuRan/CacheCleaner/releases).
+The `main` branch is the Rust rewrite. The earlier C# / .NET 10 WPF implementation is no longer
+maintained and its downloads have been removed; the source stays in the git history
+(last commit [`2faf96c`](https://github.com/JiangSuRan/CacheCleaner/commit/2faf96c)).
 
 - **Rule list + shape discovery.** Beyond the built-in rules, cache / log / temp directories left by
   tools the rule list has never heard of are recognised by directory name and content structure,
@@ -155,8 +156,8 @@ cargo test --workspace     # 80 tests
 .\target\release\cleanx.exe
 ```
 
-Some v7 features have not been ported yet (space analysis, duplicate files, growth diagnostics,
-SQLite compaction, Docker/WSL cleanup, Winapp2 import, to name a few); see the Chinese section above
-for the full list.
+Some features of the previous implementation have not been ported yet (space analysis, duplicate files,
+growth diagnostics, SQLite compaction, Docker/WSL cleanup, Winapp2 import, to name a few); see the Chinese
+section above for the full list.
 
 [MIT](LICENSE) © JiangSuRan
