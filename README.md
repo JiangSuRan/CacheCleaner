@@ -63,7 +63,10 @@ CleanX 只做一件事：把系统盘上**可以再生**的缓存、日志和临
 
 ## 快速开始
 
-需要 Rust stable（MSVC 工具链）。规则数据在编译时内嵌，产物是一个不依赖外部文件的 exe。
+**直接下载**：到 [Releases](https://github.com/JiangSuRan/CacheCleaner/releases) 下载 `cleanx.exe`，双击运行。
+单个文件、免安装，不需要 .NET 或 Visual C++ 运行库，Windows 10 / 11 均可。
+
+**从源码构建**：需要 Rust stable（MSVC 工具链）和 Windows SDK。规则数据在编译时内嵌，产物是一个不依赖外部文件的 exe。
 
 ```powershell
 cargo build --release
@@ -150,8 +153,11 @@ maintained and its downloads have been removed; the source stays in the git hist
   Discovered items are re-verified right before deletion and only the directories you saw in the report are processed.
   Symbolic links and junctions are neither followed nor deleted.
 
+Download `cleanx.exe` from [Releases](https://github.com/JiangSuRan/CacheCleaner/releases) and run it —
+a single file, no installer, no .NET or Visual C++ runtime required (Windows 10 / 11).
+
 ```powershell
-cargo build --release      # produces a single self-contained cleanx.exe
+cargo build --release      # or build from source: single self-contained cleanx.exe
 cargo test --workspace     # 80 tests
 .\target\release\cleanx.exe
 ```

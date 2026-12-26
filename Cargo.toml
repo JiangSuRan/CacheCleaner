@@ -3,7 +3,8 @@ resolver = "2"
 members = ["crates/cleanx-model", "crates/cleanx-core", "crates/cleanx"]
 
 [workspace.package]
-version = "0.1.0"
+# 旧版 C# 实现的最后版本是 7.0.0；Rust 重写版从 8.0.0 起。
+version = "8.0.0"
 edition = "2021"
 license = "MIT"
 publish = false

@@ -1,0 +1,10 @@
+# 构建配置。rustflags 只能写在这里：工作区清单和包清单都不接受。
+
+# 把 C 运行库（vcruntime140.dll 等）静态链接进 exe。MSVC 目标默认是动态链接的，
+# 那样在没装过 Visual C++ 运行库的电脑上双击会报“找不到 VCRUNTIME140.dll”。
+# 发行文件要做到单个 exe、免安装，就必须静态链接。
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
