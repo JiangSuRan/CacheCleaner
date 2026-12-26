@@ -1,0 +1,15 @@
+[package]
+name = "cleanx-model"
+description = "CleanX 公共契约：规则、报告类型、后端接口与设置"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+humansize.workspace = true
+crossbeam-channel.workspace = true
+dirs.workspace = true

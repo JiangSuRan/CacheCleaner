@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = ["crates/cleanx-model", "crates/cleanx-core", "crates/cleanx"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# 版本与用户给定清单一致，均已在本机验证可解析、可编译。
+[workspace.dependencies]
+cleanx-model = { path = "crates/cleanx-model" }
+cleanx-core = { path = "crates/cleanx-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+humansize = "2"
+crossbeam-channel = "0.5"
+dirs = "5"
+thiserror = "2"
+log = "0.4"
+env_logger = "0.11"
+rayon = "1"
+walkdir = "2"
+globset = "0.4"
+trash = "5"
+sysinfo = "0.32"
+clap = { version = "4", features = ["derive"] }
+eframe = "0.29"
+egui = "0.29"
+egui_extras = "0.29"
+# 默认 feature 对应 egui 0.26，必须关掉并显式指定 egui29，否则会拉进第二个版本的 egui。
+catppuccin-egui = { version = "5.7.0", default-features = false, features = ["egui29"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+# 仅声明版本；需要的 crate 各自在自己的 Cargo.toml 里用 workspace = true 并附加 features。
+windows-sys = "0.59"
+
+[profile.release]
+# 只能写 rustc 认识的取值：thin、fat 或开/关。曾经误写成 thin-critical，release 构建到最后一步才报错。
+lto = "thin"
+strip = true

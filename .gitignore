@@ -1,31 +1,21 @@
-## 构建产物 — 不上传到 GitHub
-bin/
-obj/
-publish/
-publish2/
-publish3/
-installer/
+# Rust 构建产物
+/target/
 
-## VS Code / IDE
+# 开发日志与本任务的证据、截图、探查输出（含本机路径，不入库）
+/WORKLOG.md
+/_tmp/
+
+# 本地助手设置（含密钥，不入库）
+/.claude/
+/.zcode/
+
+# VS Code / IDE
 .vs/
 .vscode/
 *.user
 *.suo
 
-## 系统文件
+# 系统文件
 Thumbs.db
 Desktop.ini
 .DS_Store
-
-## 会话临时目录（中间文件，不入库）
-_tmp/
-.zcode/
-.toolchains/
-tests/Performance/rust-scan/target/
-publish-performance/
-
-## Claude Code 本地设置（含密钥，不入库）
-.claude/
-
-## Claude Code 本地设置（含密钥，不入库）
-.claude/

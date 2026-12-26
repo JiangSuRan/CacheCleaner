@@ -1,0 +1,725 @@
+[
+  {
+    "name": "Chrome 全 Profile 网页缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Google\\Chrome\\User Data\\*\\Cache",
+    "desc": "Chrome 全部用户配置（Default 与 Profile *）的 HTTP 磁盘缓存，删除后自动重建，不影响登录、书签与历史；浏览器运行中文件被占用（chrome 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "chrome"
+    ]
+  },
+  {
+    "name": "Chrome 全 Profile 代码缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Google\\Chrome\\User Data\\*\\Code Cache",
+    "desc": "Chrome 各 Profile 的 JavaScript 编译字节码缓存，删除后首次访问网站时重新编译、页面首载略慢，不影响账号数据（chrome 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "chrome"
+    ]
+  },
+  {
+    "name": "Chrome 全 Profile GPU 缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Google\\Chrome\\User Data\\*\\GPUCache",
+    "desc": "Chrome 各 Profile 的 GPU 着色器与加速渲染缓存，删除后自动重建、短期渲染开销略增，不影响任何用户数据（chrome 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "chrome"
+    ]
+  },
+  {
+    "name": "Chrome 着色器缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Google\\Chrome\\User Data\\GrShaderCache",
+    "desc": "Chrome User Data 根级的 GrShaderCache 着色器缓存（不区分 Profile），删除后自动重建；本机已确认存在（chrome 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "chrome"
+    ]
+  },
+  {
+    "name": "Edge 全 Profile 网页缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Microsoft\\Edge\\User Data\\*\\Cache",
+    "desc": "Edge 全部用户配置（Default 与 Profile *）的 HTTP 磁盘缓存，删除后自动重建，不影响登录、收藏与历史（msedge 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "msedge"
+    ]
+  },
+  {
+    "name": "Edge 全 Profile 代码缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Microsoft\\Edge\\User Data\\*\\Code Cache",
+    "desc": "Edge 各 Profile 的 JavaScript 字节码缓存，删除后网页首次加载需重新编译、速度略慢，不影响收藏与密码（msedge 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "msedge"
+    ]
+  },
+  {
+    "name": "Edge 全 Profile GPU 缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Microsoft\\Edge\\User Data\\*\\GPUCache",
+    "desc": "Edge 各 Profile 的 GPU 渲染缓存，删除后自动重建、不影响任何用户数据（msedge 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "msedge"
+    ]
+  },
+  {
+    "name": "Brave 全 Profile 网页缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "BraveSoftware\\Brave-Browser\\User Data\\*\\Cache",
+    "desc": "Brave 浏览器各 Profile 的 HTTP 磁盘缓存，删除后自动重建、不影响登录与书签；本机未安装 Brave，未在本机核实（brave 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "brave"
+    ]
+  },
+  {
+    "name": "Vivaldi 全 Profile 网页缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Vivaldi\\User Data\\*\\Cache",
+    "desc": "Vivaldi 浏览器各 Profile 的 HTTP 磁盘缓存，删除后自动重建、不影响登录与书签；本机未安装 Vivaldi，未在本机核实（vivaldi 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "vivaldi"
+    ]
+  },
+  {
+    "name": "Opera 全 Profile 网页缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Opera Software\\Opera Stable\\*\\Cache",
+    "desc": "Opera 浏览器各 Profile 的 HTTP 磁盘缓存，删除后自动重建、不影响登录与书签；本机未安装 Opera，未在本机核实（opera 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "opera"
+    ]
+  },
+  {
+    "name": "Firefox 磁盘缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Mozilla\\Firefox\\Profiles\\*\\cache2",
+    "desc": "Firefox 各 Profile 的 cache2 磁盘缓存，删除后自动重建，不影响登录、书签与历史；本机未安装 Firefox，未在本机核实（firefox 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "firefox"
+    ]
+  },
+  {
+    "name": "Firefox 新标签页缩略图缓存",
+    "category": "浏览器",
+    "base": "localAppData",
+    "path": "Mozilla\\Firefox\\Profiles\\*\\thumbnails",
+    "desc": "Firefox 各 Profile 的新标签页网站缩略图缓存（jumpListCache 跳转列表图标同类可删），删除后自动重新截图；本机未安装 Firefox，未在本机核实（firefox 运行时自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "firefox"
+    ]
+  },
+  {
+    "name": "VS Code 缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Code\\Cache",
+    "desc": "VS Code 界面层 HTTP 缓存，删除后自动重建、不影响设置与扩展（Code 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Code"
+    ]
+  },
+  {
+    "name": "VS Code 代码缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Code\\Code Cache",
+    "desc": "VS Code 的 V8/JS 字节码缓存，删除后首次启动需重新编译、略慢，不影响配置与工作区（Code 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Code"
+    ]
+  },
+  {
+    "name": "VS Code GPU 缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Code\\GPUCache",
+    "desc": "VS Code 的 GPU 渲染缓存，删除后自动重建、不影响设置与扩展（Code 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Code"
+    ]
+  },
+  {
+    "name": "VS Code 编译数据缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Code\\CachedData",
+    "desc": "VS Code 按版本预编译的程序数据缓存，升级版本后会重建；删除后首次启动略慢，不影响设置与扩展（Code 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Code"
+    ]
+  },
+  {
+    "name": "VS Code 扩展安装包缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Code\\CachedExtensionVSIXs",
+    "desc": "VS Code 已安装扩展的 VSIX 安装包缓存，扩展本体不受影响，仅重装扩展时需重新下载（Code 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Code"
+    ]
+  },
+  {
+    "name": "Cursor 缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Cursor\\Cache",
+    "desc": "Cursor 编辑器界面层 HTTP 缓存，删除后自动重建、不影响设置与 AI 配置（Cursor 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cursor"
+    ]
+  },
+  {
+    "name": "Cursor 代码缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Cursor\\Code Cache",
+    "desc": "Cursor 的 JS 字节码缓存，删除后首次启动需重新编译、略慢；本机已确认存在（Cursor 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cursor"
+    ]
+  },
+  {
+    "name": "Cursor GPU 缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Cursor\\GPUCache",
+    "desc": "Cursor 的 GPU 渲染缓存（本机同层还见 DawnGraphiteCache/DawnWebGPUCache 同类目录），删除后自动重建（Cursor 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cursor"
+    ]
+  },
+  {
+    "name": "Cursor 编译数据缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Cursor\\CachedData",
+    "desc": "Cursor 按版本预编译的程序数据缓存，删除后首次启动略慢、不影响设置（Cursor 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cursor"
+    ]
+  },
+  {
+    "name": "Cursor 扩展安装包缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Cursor\\CachedExtensionVSIXs",
+    "desc": "Cursor 已装扩展的 VSIX 安装包缓存，扩展本体不受影响，重装时需重新下载（Cursor 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cursor"
+    ]
+  },
+  {
+    "name": "Trae CN 缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Trae CN\\Cache",
+    "desc": "字节跳动 Trae IDE 界面层 HTTP 缓存，删除后自动重建、不影响设置与扩展（Trae CN 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Trae CN"
+    ]
+  },
+  {
+    "name": "Trae CN 编译数据缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Trae CN\\CachedData",
+    "desc": "Trae CN 按版本预编译的程序数据缓存，删除后首次启动略慢（Trae CN 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Trae CN"
+    ]
+  },
+  {
+    "name": "Trae CN 扩展安装包缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Trae CN\\CachedExtensionVSIXs",
+    "desc": "Trae CN 已装扩展的 VSIX 安装包缓存，扩展本体不受影响，重装时需重新下载（Trae CN 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Trae CN"
+    ]
+  },
+  {
+    "name": "Qoder 缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Qoder\\Cache",
+    "desc": "Qoder IDE 界面层 HTTP 缓存，删除后自动重建、不影响设置与扩展（Qoder 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Qoder"
+    ]
+  },
+  {
+    "name": "Qoder 编译数据缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Qoder\\CachedData",
+    "desc": "Qoder 按版本预编译的程序数据缓存，删除后首次启动略慢（Qoder 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Qoder"
+    ]
+  },
+  {
+    "name": "Qoder 扩展安装包缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Qoder\\CachedExtensionVSIXs",
+    "desc": "Qoder 已装扩展的 VSIX 安装包缓存，扩展本体不受影响，重装时需重新下载（Qoder 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Qoder"
+    ]
+  },
+  {
+    "name": "Positron 缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Positron\\Cache",
+    "desc": "Positron 数据科学 IDE 界面层 HTTP 缓存，删除后自动重建、不影响设置与解释器配置（Positron 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Positron"
+    ]
+  },
+  {
+    "name": "Positron 编译数据缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Positron\\CachedData",
+    "desc": "Positron 按版本预编译的程序数据缓存，删除后首次启动略慢（Positron 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Positron"
+    ]
+  },
+  {
+    "name": "Positron 扩展安装包缓存",
+    "category": "开发与AI",
+    "base": "appData",
+    "path": "Positron\\CachedExtensionVSIXs",
+    "desc": "Positron 已装扩展的 VSIX 安装包缓存，扩展本体不受影响，重装时需重新下载（Positron 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Positron"
+    ]
+  },
+  {
+    "name": "JetBrains IDE 缓存",
+    "category": "开发与AI",
+    "base": "localAppData",
+    "path": "JetBrains\\*\\caches",
+    "desc": "IntelliJ/PyCharm 等 JetBrains IDE 的索引与反编译缓存，删除后下次打开项目需重建索引（耗时数分钟），源码与设置不受影响；本机无 JetBrains IDE，未在本机核实",
+    "risk": "warn",
+    "guardProcesses": [
+      "idea64",
+      "pycharm64",
+      "webstorm64",
+      "clion64",
+      "rider64",
+      "goland64",
+      "datagrip64"
+    ]
+  },
+  {
+    "name": "JetBrains IDE 日志",
+    "category": "开发与AI",
+    "base": "localAppData",
+    "path": "JetBrains\\*\\log",
+    "desc": "JetBrains IDE 的运行日志（idea.log 等），仅排查问题有用、可随时删除；本机无 JetBrains IDE，未在本机核实",
+    "risk": "warn",
+    "guardProcesses": [
+      "idea64",
+      "pycharm64",
+      "webstorm64",
+      "clion64",
+      "rider64",
+      "goland64",
+      "datagrip64"
+    ]
+  },
+  {
+    "name": "conda 包缓存",
+    "category": "开发与AI",
+    "base": "localAppData",
+    "path": "conda\\pkgs",
+    "desc": "conda 下载与解压的包缓存（对应 conda clean -p），删除后创建新环境需重新下载，已建环境的硬链接会退化为多占空间；本机未发现该目录，未在本机核实",
+    "risk": "warn"
+  },
+  {
+    "name": "pip 下载缓存",
+    "category": "开发与AI",
+    "base": "localAppData",
+    "path": "pip\\cache",
+    "desc": "Python pip 的下载缓存，存放下过的 wheel 与源码包。删除不影响已安装的包，下次安装依赖时重新下载，等价于官方的 pip cache purge。",
+    "risk": "warn"
+  },
+  {
+    "name": "Playwright Go 内核缓存",
+    "category": "开发与AI",
+    "base": "localAppData",
+    "path": "ms-playwright-go",
+    "desc": "Playwright Go 驱动下载的浏览器内核（本机见 1.50.1/1.57.0 两个版本），删除后相关自动化需重新下载内核；不再使用该工具可删",
+    "risk": "warn"
+  },
+  {
+    "name": "通用更新器待装包",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "*-updater\\pending",
+    "desc": "各 Electron 应用 *-updater 更新器下载的待安装更新包（本机存在 aionui/bilibili/cherrystudio/obsidian/orca/quickwork/speedmanager 等多个更新器），更新应用后遗留可删；若确有更新待安装，删除会导致重新下载（应用运行中自动跳过）",
+    "risk": "warn",
+    "minAgeDays": 7,
+    "neverAutoCheck": true
+  },
+  {
+    "name": "微信4.0 缓存",
+    "category": "常用软件",
+    "base": "userProfile",
+    "path": "xwechat_files\\wxid_*\\cache",
+    "desc": "微信 4.0 各账号（wxid_*）下的 cache 缓存目录，聊天记录与文件在 msg 目录不受影响，登录态保留；本机已确认存在多个 wxid 目录（微信运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Weixin",
+      "WeChat"
+    ]
+  },
+  {
+    "name": "Adobe 恢复快照",
+    "category": "常用软件",
+    "base": "appData",
+    "path": "Adobe\\* Settings\\*\\DataRecovery",
+    "desc": "Photoshop/Illustrator 等自动保存的崩溃恢复镜像，软件正常退出后即无用可删；但崩溃后未保存文档的恢复数据也在此，删除将不可找回，故不默认勾选（对应软件运行中自动跳过）",
+    "risk": "warn",
+    "neverAutoCheck": true,
+    "guardProcesses": [
+      "Photoshop",
+      "Illustrator",
+      "InDesign",
+      "Adobe Premiere Pro"
+    ]
+  },
+  {
+    "name": "豆包热更新缓存",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Doubao\\User Data\\hot_fix",
+    "desc": "豆包桌面端下载的热更新补丁缓存（本机已确认存在），应用完成后即无用可删，下次热更重新下载；不影响已安装版本（豆包运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Doubao"
+    ]
+  },
+  {
+    "name": "豆包全 Profile 缓存",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Doubao\\User Data\\*\\Cache",
+    "desc": "豆包桌面端各 Profile（Default/Profile *）的 HTTP 磁盘缓存（本机已确认存在），删除后自动重建，不影响登录与对话记录（豆包运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Doubao"
+    ]
+  },
+  {
+    "name": "CherryStudio 缓存",
+    "category": "常用软件",
+    "base": "appData",
+    "path": "CherryStudio\\Cache",
+    "desc": "CherryStudio AI 客户端的 HTTP 缓存（本机已确认 Cache/Code Cache/GPUCache 均存在），删除后自动重建，不影响模型配置与对话数据（运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cherry Studio",
+      "CherryStudio"
+    ]
+  },
+  {
+    "name": "CherryStudio 代码缓存",
+    "category": "常用软件",
+    "base": "appData",
+    "path": "CherryStudio\\Code Cache",
+    "desc": "CherryStudio 的 JS 字节码缓存，删除后首次启动需重新编译、略慢，不影响配置与数据（运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cherry Studio",
+      "CherryStudio"
+    ]
+  },
+  {
+    "name": "CherryStudio GPU 缓存",
+    "category": "常用软件",
+    "base": "appData",
+    "path": "CherryStudio\\GPUCache",
+    "desc": "CherryStudio 的 GPU 渲染缓存，删除后自动重建（运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "Cherry Studio",
+      "CherryStudio"
+    ]
+  },
+  {
+    "name": "Office Backstage 界面缓存",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Microsoft\\Office\\16.0\\BackstageInAppNavCache",
+    "desc": "Office 文件菜单（Backstage）导航界面的资源缓存（本机已确认存在），删除后首次打开文件菜单时重新生成，不影响文档（Office 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "winword",
+      "excel",
+      "powerpnt",
+      "outlook"
+    ]
+  },
+  {
+    "name": "Office Web 服务缓存",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Microsoft\\Office\\16.0\\WebServiceCache",
+    "desc": "Office 联网服务（模板/图标等）的响应缓存（本机已确认存在），删除后相关内容首次使用时重新下载，不影响本地文档（Office 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "winword",
+      "excel",
+      "powerpnt",
+      "outlook"
+    ]
+  },
+  {
+    "name": "Office 加载项分类缓存",
+    "category": "常用软件",
+    "base": "localAppData",
+    "path": "Microsoft\\Office\\16.0\\AddInClassifierCache",
+    "desc": "Office 对加载项分类判定结果的缓存（本机已确认存在），删除后由 Office 重新评估，不影响加载项本身（Office 运行中自动跳过）",
+    "risk": "warn",
+    "guardProcesses": [
+      "winword",
+      "excel",
+      "powerpnt",
+      "outlook"
+    ]
+  },
+  {
+    "name": "UWP 应用临时文件",
+    "category": "系统与驱动",
+    "base": "localAppData",
+    "path": "Packages\\*\\AC\\Temp",
+    "desc": "全部 UWP 应用包 AC\\Temp 下的临时文件，删除后由应用按需重建；正在运行的 UWP 应用文件被占用时会自动跳过对应目标",
+    "risk": "warn"
+  },
+  {
+    "name": "UWP 应用网络缓存",
+    "category": "系统与驱动",
+    "base": "localAppData",
+    "path": "Packages\\*\\AC\\INetCache",
+    "desc": "全部 UWP 应用包的 WinINet 网络缓存，删除后自动重建，不影响应用登录态（登录数据在 AC\\TokenBroker 等目录，不在本规则范围）",
+    "risk": "warn"
+  },
+  {
+    "name": "UWP 应用临时状态",
+    "category": "系统与驱动",
+    "base": "localAppData",
+    "path": "Packages\\*\\TempState",
+    "desc": "全部 UWP 应用包 TempState 下声明为可再生的临时状态，删除后按需重建；个别应用会短暂重置界面状态",
+    "risk": "warn"
+  },
+  {
+    "name": "桌面 Office 锁文件",
+    "category": "个人文件夹",
+    "base": "desktop",
+    "path": "~$*",
+    "desc": "Word/Excel 文档打开时生成的属主锁文件，正常关闭后残留无用可删；仅处理 2 天前的，避免误删正在编辑文档的锁文件",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "桌面缩略图缓存",
+    "category": "个人文件夹",
+    "base": "desktop",
+    "path": "Thumbs.db",
+    "desc": "资源管理器在文件夹内生成的缩略图缓存副本，删除后需要缩略图时自动重建，不损失任何文件；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "桌面 macOS 元数据",
+    "category": "个人文件夹",
+    "base": "desktop",
+    "path": ".DS_Store",
+    "desc": "macOS 访问该文件夹后遗留的目录元数据文件，在 Windows 上无用可删；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "文档 Office 锁文件",
+    "category": "个人文件夹",
+    "base": "documents",
+    "path": "~$*",
+    "desc": "Office 文档的属主锁文件残留，文档已关闭时无用可删；仅处理 2 天前的，避免影响正在编辑的文档",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "文档 PowerPoint 临时文件",
+    "category": "个人文件夹",
+    "base": "documents",
+    "path": "ppt*.tmp",
+    "desc": "PowerPoint 编辑时产生的 tmp 临时副本，正常保存后残留无用可删；仅处理 2 天前的，避免误删演示文稿的自动恢复数据",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "文档 Word 恢复临时文件",
+    "category": "个人文件夹",
+    "base": "documents",
+    "path": "~wr*.tmp",
+    "desc": "Word 自动恢复/临时写入文件，正常关闭后残留无用可删；仅处理 2 天前的，文档异常未保存时应先恢复再清理",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "文档缩略图缓存",
+    "category": "个人文件夹",
+    "base": "documents",
+    "path": "Thumbs.db",
+    "desc": "文档目录下资源管理器生成的缩略图缓存，删除后自动重建、不损失文件；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "下载 Office 锁文件",
+    "category": "个人文件夹",
+    "base": "downloads",
+    "path": "~$*",
+    "desc": "下载目录中 Office 文档锁文件残留，文档关闭后无用可删；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "下载缩略图缓存",
+    "category": "个人文件夹",
+    "base": "downloads",
+    "path": "Thumbs.db",
+    "desc": "下载目录的缩略图缓存副本，删除后自动重建、不损失任何下载文件；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "图片缩略图缓存",
+    "category": "个人文件夹",
+    "base": "pictures",
+    "path": "Thumbs.db",
+    "desc": "图片目录的缩略图缓存副本，删除后资源管理器自动重建、原图不受影响；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "图片 macOS 元数据",
+    "category": "个人文件夹",
+    "base": "pictures",
+    "path": ".DS_Store",
+    "desc": "macOS 访问图片文件夹后遗留的元数据文件，在 Windows 上无用可删；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "视频缩略图缓存",
+    "category": "个人文件夹",
+    "base": "videos",
+    "path": "Thumbs.db",
+    "desc": "视频目录的缩略图缓存副本，删除后自动重建、视频文件不受影响；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "音乐缩略图缓存",
+    "category": "个人文件夹",
+    "base": "music",
+    "path": "Thumbs.db",
+    "desc": "音乐目录的缩略图缓存副本，删除后自动重建、音频文件不受影响；仅处理 2 天前的",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 2
+  },
+  {
+    "name": "下载旧安装程序",
+    "category": "个人文件夹",
+    "base": "downloads",
+    "path": "*.exe",
+    "desc": "下载目录中超过 90 天未动的安装程序，安装完成后通常不再需要；但 exe 也可能是用户有意保留的工具，属用户数据，故不默认勾选、请逐个确认",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 90,
+    "neverAutoCheck": true
+  },
+  {
+    "name": "下载旧 MSI 安装包",
+    "category": "个人文件夹",
+    "base": "downloads",
+    "path": "*.msi",
+    "desc": "下载目录中超过 90 天未动的 MSI 安装包，软件装好后可删；属用户数据、部分企业环境需留存安装包，故不默认勾选",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 90,
+    "neverAutoCheck": true
+  },
+  {
+    "name": "下载旧光盘镜像",
+    "category": "个人文件夹",
+    "base": "downloads",
+    "path": "*.iso",
+    "desc": "下载目录中超过 90 天未动的 ISO 镜像，使用后可删但重新下载成本高，故不默认勾选、请确认不再需要",
+    "risk": "warn",
+    "kind": "file",
+    "minAgeDays": 90,
+    "neverAutoCheck": true
+  }
+]

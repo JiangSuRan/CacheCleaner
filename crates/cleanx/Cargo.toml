@@ -1,0 +1,26 @@
+[package]
+name = "cleanx"
+description = "CleanX：C 盘清理工具的图形界面与命令行"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cleanx"
+path = "src/main.rs"
+
+[dependencies]
+cleanx-model.workspace = true
+cleanx-core.workspace = true
+crossbeam-channel.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui_extras.workspace = true
+catppuccin-egui.workspace = true
+image.workspace = true
